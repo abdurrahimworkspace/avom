@@ -7,6 +7,7 @@ Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berba
 
 ## Dokumen Utama
 - [Cetak Biru Teknis AVOM v2.0](docs/AVOM_BLUEPRINT_v2.md)
+- [Roadmap Libur 2 Bulan (4 Sprint)](docs/ROADMAP_2MONTHS.md) — Jira Board: `abdurrahimworkspace.atlassian.net` (`AVOM`)
 - [Kurikulum AVOM Academy (30% Teori / 70% Praktik)](curriculum/README.md)
 - [Aturan Rekayasa, Dokumen & Git](docs/ENGINEERING_RULES.md)
 

@@ -295,4 +295,27 @@ mod tests {
         });
         assert!(!sudo_req.allowed);
     }
+
+    #[test]
+    fn test_l3_secret_with_network_denied_even_when_human_approved() {
+        let secret_with_net = evaluate_policy(&PolicyRequest {
+            level: ActionLevel::L3,
+            allow_net: true,
+            taints: vec![TaintFlag::Secret],
+            human_approved: true,
+            command: cmd(&["curl", "https://example.com"]),
+        });
+        assert!(!secret_with_net.allowed);
+
+        let secret_offline_approved = evaluate_policy(&PolicyRequest {
+            level: ActionLevel::L3,
+            allow_net: false,
+            taints: vec![TaintFlag::Secret],
+            human_approved: true,
+            command: cmd(&["rm", "old_build.log"]),
+        });
+        assert!(secret_offline_approved.allowed);
+        assert!(!secret_offline_approved.network_enabled);
+        assert!(secret_offline_approved.auto_snapshot);
+    }
 }

@@ -1,0 +1,52 @@
+name: AVOM CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  guard-test-and-redteam:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain with static musl target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Run unit tests
+        working-directory: guard
+        run: cargo test
+
+      - name: Build static Linux binary (x86_64-unknown-linux-musl)
+        working-directory: guard
+        run: cargo build --release --target x86_64-unknown-linux-musl
+
+      - name: Run kernel capability check and red-team suite
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          ./guard/target/x86_64-unknown-linux-musl/release/avom-guard status
+          bash tests/redteam_suite.sh guard/target/x86_64-unknown-linux-musl/release/avom-guard
+
+  curriculum-docx-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install python-docx
+        run: pip install python-docx
+
+      - name: Export and verify strict black/transparent DOCX compliance
+        run: |
+          python curriculum/tools/md_to_docx.py curriculum/README.md /tmp/AVOM_Kurikulum_Master.docx
+          python curriculum/tools/md_to_docx.py curriculum/modul-01-syscall-dan-kernel-sandbox.md /tmp/AVOM_Modul_01.docx
