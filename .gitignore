@@ -1,0 +1,35 @@
+# Rust build outputs & compiled binaries
+guard/target/
+**/target/
+*.exe
+*.pdb
+*.dll
+*.so
+*.dylib
+
+# Secrets & environment files
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*secret*
+id_rsa*
+id_ed25519*
+
+# Local runtime/test state & temporary files
+guard-state/
+.avom-guard/
+*.tmp
+*.log
+*.bak
+
+# Python / OS / IDE clutter
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+~$*.docx

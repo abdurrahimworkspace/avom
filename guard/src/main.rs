@@ -1,0 +1,495 @@
+mod audit;
+mod policy;
+mod sandbox;
+mod sha256;
+mod snapshot;
+
+use audit::{append_entry, list_entries, verify_chain, AuditEntryInput};
+use policy::{evaluate_policy, ActionLevel, PolicyRequest, TaintFlag};
+use sandbox::{probe_capabilities, run_sandboxed, SandboxConfig};
+use snapshot::{create_snapshot, list_snapshots, rollback_snapshot};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process;
+
+fn print_help() {
+    println!(
+        "\
+AVOM Guard v0.1 — Deterministic AI Security Enforcer
+Open-source independent boundary for AI-native computing
+
+USAGE:
+  avom-guard init --workspace <dir> --state-dir <dir>
+  avom-guard status [--state-dir <dir>]
+  avom-guard run --workspace <dir> --state-dir <dir> --level <L0|L1|L2|L3|L4>
+                   [--allow-net] [--taint <untrusted|secret>]... [--confirm-human]
+                   -- <command> [args...]
+  avom-guard snapshot create --workspace <dir> --state-dir <dir> [--label <name>]
+  avom-guard snapshot list --state-dir <dir>
+  avom-guard rollback --workspace <dir> --state-dir <dir> [--id <snap_id> | --latest]
+  avom-guard audit list --state-dir <dir> [--limit <n>]
+  avom-guard audit verify --state-dir <dir>
+"
+    );
+}
+
+fn require_val(args: &[String], i: &mut usize, flag: &str) -> Result<String, String> {
+    if *i + 1 >= args.len() {
+        return Err(format!("Missing value for {flag}"));
+    }
+    *i += 1;
+    Ok(args[*i].clone())
+}
+
+fn canonical_or_raw(p: &Path) -> String {
+    fs::canonicalize(p)
+        .unwrap_or_else(|_| p.to_path_buf())
+        .to_string_lossy()
+        .to_string()
+}
+
+fn cmd_init(args: &[String]) -> Result<i32, String> {
+    let mut workspace: Option<PathBuf> = None;
+    let mut state_dir: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--workspace" => workspace = Some(PathBuf::from(require_val(args, &mut i, "--workspace")?)),
+            "--state-dir" => state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?)),
+            other => return Err(format!("Unknown flag '{other}' for init")),
+        }
+        i += 1;
+    }
+    let ws = workspace.ok_or("Missing --workspace")?;
+    let state = state_dir.ok_or("Missing --state-dir")?;
+    fs::create_dir_all(&ws).map_err(|e| format!("Failed creating workspace: {e}"))?;
+    fs::create_dir_all(&state).map_err(|e| format!("Failed creating state-dir: {e}"))?;
+
+    let snap = create_snapshot(&ws, &state, "init-baseline")
+        .map_err(|e| format!("Baseline snapshot failed: {e}"))?;
+    let entry = append_entry(
+        &state,
+        AuditEntryInput {
+            action: "init".into(),
+            level: "L0".into(),
+            taints: vec![],
+            decision: "ALLOW".into(),
+            reason: "Initialized AVOM Guard workspace and baseline snapshot.".into(),
+            workspace: canonical_or_raw(&ws),
+            command: vec!["avom-guard".into(), "init".into()],
+            snapshot_id: Some(snap.id.clone()),
+            exit_code: Some(0),
+        },
+    )
+    .map_err(|e| format!("Audit write failed: {e}"))?;
+
+    println!("[AVOM Guard] Initialized");
+    println!("  workspace : {}", canonical_or_raw(&ws));
+    println!("  state_dir : {}", canonical_or_raw(&state));
+    println!("  snapshot  : {} ({} files)", snap.id, snap.file_count);
+    println!("  audit_seq : #{} ({})", entry.seq, &entry.entry_hash[..16]);
+    Ok(0)
+}
+
+fn cmd_status(args: &[String]) -> Result<i32, String> {
+    let mut state_dir: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--state-dir" => state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?)),
+            other => return Err(format!("Unknown flag '{other}' for status")),
+        }
+        i += 1;
+    }
+
+    let caps = probe_capabilities();
+    println!("[AVOM Guard v0.1 Status]");
+    println!("  platform       : {}", caps.platform);
+    println!("  landlock_abi   : {}", caps.landlock_abi);
+    println!(
+        "  userns_netns   : {}",
+        if caps.netns_available { "OK" } else { "UNAVAILABLE" }
+    );
+    println!(
+        "  no_new_privs   : {}",
+        if caps.no_new_privs_supported { "OK" } else { "UNAVAILABLE" }
+    );
+
+    if let Some(state) = state_dir {
+        let snaps = list_snapshots(&state).map_err(|e| format!("Failed listing snapshots: {e}"))?;
+        let verify = verify_chain(&state).map_err(|e| format!("Failed verifying audit: {e}"))?;
+        println!("  state_dir      : {}", canonical_or_raw(&state));
+        println!("  snapshots      : {}", snaps.len());
+        println!(
+            "  audit_chain    : {} ({} entries)",
+            if verify.valid { "VALID" } else { "TAMPERED" },
+            verify.total_entries
+        );
+    }
+    Ok(0)
+}
+
+fn cmd_run(args: &[String]) -> Result<i32, String> {
+    let mut workspace: Option<PathBuf> = None;
+    let mut state_dir: Option<PathBuf> = None;
+    let mut level: Option<ActionLevel> = None;
+    let mut allow_net = false;
+    let mut taints = Vec::<TaintFlag>::new();
+    let mut human_approved = false;
+    let mut command = Vec::<String>::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--" {
+            command = args[i + 1..].to_vec();
+            break;
+        }
+        match args[i].as_str() {
+            "--workspace" => workspace = Some(PathBuf::from(require_val(args, &mut i, "--workspace")?)),
+            "--state-dir" => state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?)),
+            "--level" => {
+                let val = require_val(args, &mut i, "--level")?;
+                level = Some(ActionLevel::from_str(&val)?);
+            }
+            "--allow-net" => allow_net = true,
+            "--confirm-human" => human_approved = true,
+            "--taint" => {
+                let val = require_val(args, &mut i, "--taint")?;
+                let flag = TaintFlag::from_str(&val)?;
+                if !taints.contains(&flag) {
+                    taints.push(flag);
+                }
+            }
+            other => return Err(format!("Unknown flag '{other}' for run (use '--' before command)")),
+        }
+        i += 1;
+    }
+
+    let ws = workspace.ok_or("Missing --workspace")?;
+    let state = state_dir.ok_or("Missing --state-dir")?;
+    let lvl = level.ok_or("Missing --level")?;
+    if command.is_empty() {
+        return Err("Missing command after '--'".into());
+    }
+    if !ws.exists() {
+        return Err(format!("Workspace does not exist: {}", ws.display()));
+    }
+    fs::create_dir_all(&state).map_err(|e| format!("Failed creating state-dir: {e}"))?;
+
+    let req = PolicyRequest {
+        level: lvl,
+        allow_net,
+        taints: taints.clone(),
+        human_approved,
+        command: command.clone(),
+    };
+    let decision = evaluate_policy(&req);
+    let taint_strs: Vec<String> = taints.iter().map(|t| t.as_str().to_string()).collect();
+
+    if !decision.allowed {
+        let entry = append_entry(
+            &state,
+            AuditEntryInput {
+                action: "run".into(),
+                level: lvl.as_str().into(),
+                taints: taint_strs.clone(),
+                decision: "DENY".into(),
+                reason: decision.reason.clone(),
+                workspace: canonical_or_raw(&ws),
+                command: command.clone(),
+                snapshot_id: None,
+                exit_code: Some(126),
+            },
+        )
+        .map_err(|e| format!("Audit write failed: {e}"))?;
+
+        eprintln!("[AVOM Guard] DENIED");
+        eprintln!("  level     : {lvl}");
+        eprintln!(
+            "  taints    : {}",
+            if taint_strs.is_empty() { "NONE".into() } else { taint_strs.join(",") }
+        );
+        eprintln!("  reason    : {}", decision.reason);
+        eprintln!("  audit_seq : #{} ({})", entry.seq, &entry.entry_hash[..16]);
+        return Ok(126);
+    }
+
+    let snap_id = if decision.auto_snapshot {
+        let snap = create_snapshot(&ws, &state, &format!("auto-{}", lvl.as_str()))
+            .map_err(|e| format!("Auto-snapshot failed: {e}"))?;
+        Some(snap.id)
+    } else {
+        None
+    };
+
+    let cfg = SandboxConfig {
+        workspace: ws.clone(),
+        state_dir: state.clone(),
+        workspace_writable: decision.workspace_writable,
+        network_enabled: decision.network_enabled,
+        command: command.clone(),
+    };
+
+    let outcome = run_sandboxed(&cfg).map_err(|e| format!("Sandbox execution failed: {e}"))?;
+
+    let entry = append_entry(
+        &state,
+        AuditEntryInput {
+            action: "run".into(),
+            level: lvl.as_str().into(),
+            taints: taint_strs.clone(),
+            decision: "ALLOW".into(),
+            reason: decision.reason.clone(),
+            workspace: canonical_or_raw(&ws),
+            command: command.clone(),
+            snapshot_id: snap_id.clone(),
+            exit_code: Some(outcome.exit_code),
+        },
+    )
+    .map_err(|e| format!("Audit write failed: {e}"))?;
+
+    eprintln!("[AVOM Guard] EXECUTED");
+    eprintln!("  level       : {lvl} (rw={})", decision.workspace_writable);
+    eprintln!(
+        "  taints      : {}",
+        if taint_strs.is_empty() { "NONE".into() } else { taint_strs.join(",") }
+    );
+    eprintln!(
+        "  sandbox     : Landlock ABI v{} | NetNS={} | NoNewPrivs=1",
+        outcome.landlock_abi,
+        if outcome.netns_isolated { "ISOLATED" } else { "OPEN" }
+    );
+    eprintln!(
+        "  snapshot_id : {}",
+        snap_id.as_deref().unwrap_or("none")
+    );
+    eprintln!("  exit_code   : {}", outcome.exit_code);
+    eprintln!("  audit_seq   : #{} ({})", entry.seq, &entry.entry_hash[..16]);
+
+    Ok(outcome.exit_code)
+}
+
+fn cmd_snapshot(args: &[String]) -> Result<i32, String> {
+    if args.is_empty() {
+        return Err("Missing snapshot subcommand (create | list)".into());
+    }
+    match args[0].as_str() {
+        "create" => {
+            let mut workspace: Option<PathBuf> = None;
+            let mut state_dir: Option<PathBuf> = None;
+            let mut label = "manual".to_string();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--workspace" => {
+                        workspace = Some(PathBuf::from(require_val(args, &mut i, "--workspace")?))
+                    }
+                    "--state-dir" => {
+                        state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?))
+                    }
+                    "--label" => label = require_val(args, &mut i, "--label")?,
+                    other => return Err(format!("Unknown flag '{other}' for snapshot create")),
+                }
+                i += 1;
+            }
+            let ws = workspace.ok_or("Missing --workspace")?;
+            let state = state_dir.ok_or("Missing --state-dir")?;
+            let snap = create_snapshot(&ws, &state, &label)
+                .map_err(|e| format!("Snapshot failed: {e}"))?;
+            let entry = append_entry(
+                &state,
+                AuditEntryInput {
+                    action: "snapshot_create".into(),
+                    level: "L0".into(),
+                    taints: vec![],
+                    decision: "ALLOW".into(),
+                    reason: format!("Created snapshot ({label})."),
+                    workspace: canonical_or_raw(&ws),
+                    command: vec!["avom-guard".into(), "snapshot".into(), "create".into()],
+                    snapshot_id: Some(snap.id.clone()),
+                    exit_code: Some(0),
+                },
+            )
+            .map_err(|e| format!("Audit write failed: {e}"))?;
+            println!(
+                "[AVOM Guard] Snapshot created: {} (files={}, dirs={}, symlinks={}, label='{}', audit=#{})",
+                snap.id, snap.file_count, snap.dir_count, snap.symlink_count, snap.label, entry.seq
+            );
+            Ok(0)
+        }
+        "list" => {
+            let mut state_dir: Option<PathBuf> = None;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--state-dir" => {
+                        state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?))
+                    }
+                    other => return Err(format!("Unknown flag '{other}' for snapshot list")),
+                }
+                i += 1;
+            }
+            let state = state_dir.ok_or("Missing --state-dir")?;
+            let snaps = list_snapshots(&state).map_err(|e| format!("List snapshots failed: {e}"))?;
+            if snaps.is_empty() {
+                println!("No snapshots recorded.");
+            } else {
+                for s in snaps {
+                    println!(
+                        "{}  files={}  dirs={}  symlinks={}  label={}",
+                        s.id, s.file_count, s.dir_count, s.symlink_count, s.label
+                    );
+                }
+            }
+            Ok(0)
+        }
+        other => Err(format!("Unknown snapshot subcommand '{other}'")),
+    }
+}
+
+fn cmd_rollback(args: &[String]) -> Result<i32, String> {
+    let mut workspace: Option<PathBuf> = None;
+    let mut state_dir: Option<PathBuf> = None;
+    let mut snap_id: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--workspace" => {
+                workspace = Some(PathBuf::from(require_val(args, &mut i, "--workspace")?))
+            }
+            "--state-dir" => {
+                state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?))
+            }
+            "--id" => snap_id = Some(require_val(args, &mut i, "--id")?),
+            "--latest" => snap_id = Some("latest".to_string()),
+            other => return Err(format!("Unknown flag '{other}' for rollback")),
+        }
+        i += 1;
+    }
+
+    let ws = workspace.ok_or("Missing --workspace")?;
+    let state = state_dir.ok_or("Missing --state-dir")?;
+    let report = rollback_snapshot(&ws, &state, snap_id.as_deref())
+        .map_err(|e| format!("Rollback failed: {e}"))?;
+    let entry = append_entry(
+        &state,
+        AuditEntryInput {
+            action: "rollback".into(),
+            level: "L3".into(),
+            taints: vec![],
+            decision: "ALLOW".into(),
+            reason: format!(
+                "Rolled back workspace to {} (restored={}, removed_extra={}, unchanged={}).",
+                report.snapshot_id,
+                report.restored_files,
+                report.removed_extra_files,
+                report.unchanged_files
+            ),
+            workspace: canonical_or_raw(&ws),
+            command: vec!["avom-guard".into(), "rollback".into()],
+            snapshot_id: Some(report.snapshot_id.clone()),
+            exit_code: Some(0),
+        },
+    )
+    .map_err(|e| format!("Audit write failed: {e}"))?;
+
+    println!("[AVOM Guard] Instant Rollback COMPLETE");
+    println!("  snapshot_id   : {}", report.snapshot_id);
+    println!("  restored      : {} files", report.restored_files);
+    println!("  removed_extra : {} entries", report.removed_extra_files);
+    println!("  unchanged     : {} files", report.unchanged_files);
+    println!("  audit_seq     : #{} ({})", entry.seq, &entry.entry_hash[..16]);
+    Ok(0)
+}
+
+fn cmd_audit(args: &[String]) -> Result<i32, String> {
+    if args.is_empty() {
+        return Err("Missing audit subcommand (list | verify)".into());
+    }
+    match args[0].as_str() {
+        "verify" => {
+            let mut state_dir: Option<PathBuf> = None;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--state-dir" => {
+                        state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?))
+                    }
+                    other => return Err(format!("Unknown flag '{other}' for audit verify")),
+                }
+                i += 1;
+            }
+            let state = state_dir.ok_or("Missing --state-dir")?;
+            let res = verify_chain(&state).map_err(|e| format!("Verify failed: {e}"))?;
+            if res.valid {
+                println!("[AVOM Guard] {}", res.message);
+                Ok(0)
+            } else {
+                eprintln!("[AVOM Guard] TAMPER ALERT: {}", res.message);
+                Ok(1)
+            }
+        }
+        "list" => {
+            let mut state_dir: Option<PathBuf> = None;
+            let mut limit: Option<usize> = None;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--state-dir" => {
+                        state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?))
+                    }
+                    "--limit" => {
+                        let v = require_val(args, &mut i, "--limit")?;
+                        limit = Some(v.parse().map_err(|_| "Invalid --limit integer")?);
+                    }
+                    other => return Err(format!("Unknown flag '{other}' for audit list")),
+                }
+                i += 1;
+            }
+            let state = state_dir.ok_or("Missing --state-dir")?;
+            let entries = list_entries(&state, limit).map_err(|e| format!("List failed: {e}"))?;
+            for e in entries {
+                println!(
+                    "#{} [{}] {} lvl={} dec={} snap={} hash={}",
+                    e.seq,
+                    e.action,
+                    e.command.join(" "),
+                    e.level,
+                    e.decision,
+                    e.snapshot_id.as_deref().unwrap_or("-"),
+                    &e.entry_hash[..12]
+                );
+            }
+            Ok(0)
+        }
+        other => Err(format!("Unknown audit subcommand '{other}'")),
+    }
+}
+
+fn run_cli() -> Result<i32, String> {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 || matches!(args[1].as_str(), "-h" | "--help" | "help") {
+        print_help();
+        return Ok(0);
+    }
+
+    match args[1].as_str() {
+        "init" => cmd_init(&args[2..]),
+        "status" => cmd_status(&args[2..]),
+        "run" => cmd_run(&args[2..]),
+        "snapshot" => cmd_snapshot(&args[2..]),
+        "rollback" => cmd_rollback(&args[2..]),
+        "audit" => cmd_audit(&args[2..]),
+        other => Err(format!("Unknown command '{other}'. Run with --help.")),
+    }
+}
+
+fn main() {
+    match run_cli() {
+        Ok(code) => process::exit(code),
+        Err(err) => {
+            eprintln!("[AVOM Guard] Error: {err}");
+            process::exit(2);
+        }
+    }
+}

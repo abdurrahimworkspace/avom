@@ -1,0 +1,33 @@
+# Kurikulum AVOM Academy: Membangun OS dari 0 Hingga Siap Jual
+
+Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap modul mengikuti aturan keras **30% teori inti (padat, langsung ke mekanisme sistem)** dan **70% praktik langsung** (menulis kode Rust/Linux, menguji ke kernel, dan melakukan serangan uji terhadap komponen yang baru dibangun).
+
+## Mengapa Pendekatan Ini Dipilih
+- **Nol basa-basi:** Tidak ada pengulangan definisi panjang tanpa eksekusi. Setiap konsep teori wajib langsung berpasangan dengan implementasi kode atau eksperimen terminal.
+- **Output Nyata:** Lulus seluruh modul berarti kamu tidak hanya paham teori sistem operasi, tetapi memiliki satu OS lengkap yang berjalan, teruji keamanannya, dan siap dikemas menjadi produk.
+- **Disusun Bertahap:** Modul ditulis satu per satu mengikuti fase pengembangan AVOM agar materi selalu sinkron dengan kode aktual. Modul 02 sampai 08 akan ditulis tepat saat proyek memasuki fasenya.
+
+---
+
+## Peta 8 Modul Bertahap
+
+| Modul | Fase | Judul & Fokus Teknis | Output Nyata di Repo | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Modul 01** | Fase 0 | Syscall, Kernel Security Boundary, & Sandbox Rust | `avom-guard` v0.1 (Landlock, NetNS, CAS Rollback, Audit Hash) | **TERSEDIA** |
+| **Modul 02** | Fase 1 | eBPF Network Control, Policy Deklaratif, & AI Tool Proxy (MCP) | Guard v0.2 + Jembatan Claude/GPT/Ollama lewat Guard | Terjadwal |
+| **Modul 03** | Fase 1–2 | Manajemen Memori, Proses, `cgroups v2`, & Performa Anti-Ngelag | Virtual memory, `zram`, `sched_ext`/BORE, *auto-unload* model AI | Terjadwal |
+| **Modul 04** | Fase 2 | Grafis Modern Linux: Wayland, PipeWire, DMA-BUF, & GUI Broker | Layar virtual, capture GPU *zero-copy*, `libei`, gate konfirmasi L3 | Terjadwal |
+| **Modul 05** | Fase 3 | Membangun AVOM Shell & Sistem Tema Berbasis AI | Compositor adaptif (Floating/Tiling/AI Flow) & *Secure Layer* | Terjadwal |
+| **Modul 06** | Fase 3–4 | Boot Process, Kernel Tuning ala CachyOS, Btrfs, & Immutable Image | UEFI hingga systemd, `bootc`/Nix, ISO bootable VirtualBox | Terjadwal |
+| **Modul 07** | Fase 4 | Kompatibilitas Aplikasi, Gaming (Proton/Wine), Driver, & Red-Teaming | Vulkan/DXVK, isolasi aplikasi, audit penetrasi penuh | Terjadwal |
+| **Modul 08** | Fase 5 | OTA Atomic Update, Code Signing, Lisensi Open-Core, & Komersialisasi | Infrastruktur rilis, Secure Boot, legal/merek, model bisnis | Terjadwal |
+
+---
+
+## Cara Belajar Setiap Modul
+1. **Baca Bagian Teori (30%):** Pahami arsitektur, batas keamanan, dan cara kerja kernel yang dipakai.
+2. **Kerjakan Semua Lab (70%):** Jalankan setiap perintah di WSL2 Ubuntu atau VM Ubuntu, bedah file sumber yang ditunjuk, lalu selesaikan tantangan modifikasi kode.
+3. **Wajib Lolos Kriteria Kelulusan:** Jangan melompat ke modul berikutnya sebelum seluruh checklist di akhir modul terbukti berjalan di terminal.
+
+## Dokumen Saat Ini
+- [Modul 01: Syscall, Kernel Security Boundary, & Sandbox Rust](modul-01-syscall-dan-kernel-sandbox.md)
