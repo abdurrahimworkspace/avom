@@ -18,19 +18,31 @@ Rencana eksekusi **AVOM OS** selama masa libur 2 bulan menuju prototipe nyata di
 
 ---
 
-## 2. Tiket Aktif Sprint 1 (`AVOM-1`)
+## 2. Rekap Sprint 1 (`AVOM-1` — Selesai 5/5 Done)
 
-| Key | Ringkasan Tugas | Target Utama |
+| Key | Ringkasan Tugas | Status |
 | :--- | :--- | :--- |
-| `AVOM-5` | Pasang GitHub Actions CI & selesaikan tantangan Lab 1.3 Modul 01 | `.github/workflows/ci.yml` + unit test `guard/src/policy.rs` |
-| `AVOM-6` | Tambah kebijakan deklaratif `avom.toml` di `avom-guard` | Konfigurasi allowlist, level default, & timeout per proyek |
-| `AVOM-7` | Tambah *timeout* & `rlimit` (`CPU`/`RAM`/`nproc`) di `sandbox.rs` | Tahan *fork-bomb* dan kebocoran memori agen |
-| `AVOM-8` | Bangun AVOM MCP / Tool Proxy (`proxy/`) untuk LLM lokal & cloud | Eksekusi tool Ollama / Claude / GPT / Antigravity lewat Guard |
-| `AVOM-9` | Tulis Kurikulum Modul 02 + ekspor `.docx` hitam-transparan | `curriculum/modul-02-policy-dan-mcp-proxy.md` + `.docx` |
+| `AVOM-5` | Pasang GitHub Actions CI & selesaikan tantangan Lab 1.3 Modul 01 | **Done** (`05ce43d`) |
+| `AVOM-6` | Tambah kebijakan deklaratif `avom.toml` di `avom-guard` | **Done** (`7a41530`) |
+| `AVOM-7` | Tambah *timeout* & `rlimit` (`CPU`/`RAM`/`nproc`) di `sandbox.rs` | **Done** (`7039d07`) |
+| `AVOM-8` | Bangun AVOM MCP / Tool Proxy (`proxy/`) untuk LLM lokal & cloud | **Done** (`06f0f28`) |
+| `AVOM-9` | Tulis Kurikulum Modul 02 + ekspor `.docx` hitam-transparan | **Done** (`172bd72`) |
 
 ---
 
-## 3. Alur Kerja Harian Profesional
+## 3. Tiket Aktif Sprint 2 (`AVOM-2`, Sprint ID `5` — Aktif)
+
+| Key | Tipe | Prioritas | Poin | Ringkasan & Subtask | Dependensi |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `AVOM-10` | Story | High | 5 | Fondasi `core/` & Hybrid Model Router (`AVOM-11`..`AVOM-13`) | — |
+| `AVOM-14` | Story | High | 5 | Pelacak *taint* otomatis & Dual-LLM Quarantine (`AVOM-15`..`AVOM-17`) | Blocked by `AVOM-10` |
+| `AVOM-18` | Story | High | 8 | Daemon Anti-Ngelag `cgroups v2` & auto-unload (`AVOM-19`..`AVOM-21`) | Blocked by `AVOM-10` |
+| `AVOM-22` | Task | Medium | 3 | Demo E2E Sprint 2 & benchmark anti-lag (`AVOM-23`..`AVOM-24`) | Blocked by `AVOM-14`, `AVOM-18` |
+| `AVOM-25` | Task | Medium | 3 | Kurikulum Modul 03 + DOCX hitam-transparan (`AVOM-26`..`AVOM-27`) | Blocked by `AVOM-22` |
+
+---
+
+## 4. Alur Kerja Harian Profesional
 1. **Satu Tiket Fokus:** Kerjakan 1–2 tiket aktif di kolom *In Progress* sampai selesai dan teruji.
 2. **Format Commit:** `type(scope): [AVOM-X] deskripsi singkat` (contoh: `feat(guard): [AVOM-6] parse avom.toml project policy`), lalu tautkan commit ke tiket Jira.
 3. **Aturan 10 Baris/Hari:** Di hari paling sibuk sekalipun, minimal kirim 10 baris kode, 1 unit test, atau 1 langkah lab yang terverifikasi—tidak boleh nol.

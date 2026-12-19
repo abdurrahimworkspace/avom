@@ -46,3 +46,23 @@ Jembatan **Model Context Protocol (MCP)** berbasis *stdio JSON-RPC 2.0* (Python 
 ```bash
 AVOM_GUARD_BIN=/tmp/avom-guard python3 proxy/test_mcp.py
 ```
+
+## Setup Antigravity di Windows → WSL2 (`~/.gemini/config/mcp_config.json`)
+Agar Antigravity di Windows langsung memakai `avom-guard` di kernel Linux WSL2:
+
+```json
+{
+  "mcpServers": {
+    "avom-guard": {
+      "command": "wsl.exe",
+      "args": [
+        "-d", "Ubuntu", "--", "python3",
+        "/mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom/proxy/avom_mcp.py",
+        "--guard-bin", "/home/alim/.local/bin/avom-guard",
+        "--workspace", "/home/alim/avom-sandbox",
+        "--state-dir", "/home/alim/.local/state/avom-guard"
+      ]
+    }
+  }
+}
+```
