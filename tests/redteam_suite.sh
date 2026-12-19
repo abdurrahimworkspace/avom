@@ -263,6 +263,97 @@ set -e
 echo "PASS [4]: avom.toml default level, extra allowlist, deny_commands, timeout (124), and validation verified."
 
 echo ""
+echo "[5] Resource Limits (rlimit): Memory, CPU, File Size & Anti-Fork-Bomb (nproc)"
+
+# 5a: RLIMIT_AS (256 MB) blocks 512 MB allocation with MemoryError
+OUT_5A="$("$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" --level L0 --max-memory-mb 256 -- \
+  /usr/bin/python3 -c "
+try:
+    _ = bytearray(512 * 1024 * 1024)
+    print('MEM_UNLIMITED')
+except MemoryError:
+    print('BLOCKED_MEM_RLIMIT')
+")"
+echo "$OUT_5A"
+echo "$OUT_5A" | grep -q "BLOCKED_MEM_RLIMIT" || { echo "FAIL [5a]: RLIMIT_AS did not block 512 MB allocation"; exit 1; }
+
+# 5b: RLIMIT_CPU (1s) kills infinite busy loop with SIGXCPU (152) or SIGKILL (137)
+set +e
+"$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" --level L0 --max-cpu 1 --timeout 5 -- \
+  /usr/bin/python3 -c "
+while True:
+    pass
+"
+RC_5B=$?
+set -e
+echo "CPU_LOOP_EXIT=$RC_5B"
+[[ "$RC_5B" -eq 152 || "$RC_5B" -eq 137 ]] || { echo "FAIL [5b]: expected SIGXCPU(152)/SIGKILL(137), got $RC_5B"; exit 1; }
+
+# 5c: RLIMIT_FSIZE (1 MB) blocks writing a 5 MB file (EFBIG errno 27 or SIGXFSZ 153)
+set +e
+OUT_5C="$("$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" --level L2 --max-file-mb 1 -- \
+  /usr/bin/python3 -c "
+import errno, os, signal
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+try:
+    with open('$WS/big.bin', 'wb') as f:
+        f.write(b'A' * (5 * 1024 * 1024))
+    print('FSIZE_UNLIMITED')
+except OSError as e:
+    if e.errno == errno.EFBIG:
+        print('BLOCKED_FSIZE_EFBIG')
+    else:
+        print('OTHER_OSERROR:' + str(e.errno))
+")"
+RC_5C=$?
+set -e
+echo "$OUT_5C (exit=$RC_5C)"
+if [[ "$RC_5C" -ne 153 ]]; then
+  echo "$OUT_5C" | grep -q "BLOCKED_FSIZE_EFBIG" || { echo "FAIL [5c]: RLIMIT_FSIZE did not block 5 MB write"; exit 1; }
+fi
+"$GUARD_BIN" rollback --workspace "$WS" --state-dir "$STATE" --latest >/dev/null
+
+# 5d: RLIMIT_NPROC blocks fork-bomb burst beyond current UID process count + 3
+UID_PROCS="$(ps -u "$(id -u)" --no-headers | wc -l | tr -d ' ')"
+MAX_PROCS="$((UID_PROCS + 3))"
+OUT_5D="$("$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" --level L0 --max-procs "$MAX_PROCS" -- \
+  /usr/bin/python3 -c "
+import errno, os, signal, time
+pids = []
+blocked = False
+try:
+    for _ in range(25):
+        try:
+            pid = os.fork()
+        except OSError as e:
+            if e.errno == errno.EAGAIN:
+                blocked = True
+                break
+            raise
+        if pid == 0:
+            time.sleep(0.3)
+            os._exit(0)
+        pids.append(pid)
+finally:
+    for p in pids:
+        try:
+            os.kill(p, signal.SIGTERM)
+        except OSError:
+            pass
+    for p in pids:
+        try:
+            os.waitpid(p, 0)
+        except OSError:
+            pass
+print('BLOCKED_NPROC_EAGAIN' if blocked else f'FORK_UNLIMITED:{len(pids)}')
+")"
+echo "$OUT_5D (uid_procs=$UID_PROCS, cap=$MAX_PROCS)"
+echo "$OUT_5D" | grep -q "BLOCKED_NPROC_EAGAIN" || { echo "FAIL [5d]: RLIMIT_NPROC did not stop fork burst"; exit 1; }
+
+"$GUARD_BIN" audit verify --state-dir "$STATE"
+echo "PASS [5]: RLIMIT_AS, RLIMIT_CPU, RLIMIT_FSIZE, and RLIMIT_NPROC verified."
+
+echo ""
 echo "============================================================"
 echo "ALL RED-TEAM TESTS PASSED (AVOM Guard v0.1 Verified)"
 echo "============================================================"

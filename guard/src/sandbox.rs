@@ -8,6 +8,44 @@ pub struct SandboxCapabilities {
     pub no_new_privs_supported: bool,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ResourceLimits {
+    pub max_cpu_secs: Option<u64>,
+    pub max_memory_mb: Option<u64>,
+    pub max_procs: Option<u64>,
+    pub max_file_mb: Option<u64>,
+}
+
+impl ResourceLimits {
+    pub fn is_empty(&self) -> bool {
+        self.max_cpu_secs.is_none()
+            && self.max_memory_mb.is_none()
+            && self.max_procs.is_none()
+            && self.max_file_mb.is_none()
+    }
+
+    pub fn summary(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(v) = self.max_cpu_secs {
+            parts.push(format!("cpu={v}s"));
+        }
+        if let Some(v) = self.max_memory_mb {
+            parts.push(format!("mem={v}MB"));
+        }
+        if let Some(v) = self.max_procs {
+            parts.push(format!("nproc={v}"));
+        }
+        if let Some(v) = self.max_file_mb {
+            parts.push(format!("fsize={v}MB"));
+        }
+        if parts.is_empty() {
+            "none".into()
+        } else {
+            parts.join(",")
+        }
+    }
+}
+
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Debug, Clone)]
 pub struct SandboxConfig {
@@ -19,6 +57,7 @@ pub struct SandboxConfig {
     pub extra_read_paths: Vec<std::path::PathBuf>,
     pub extra_write_paths: Vec<std::path::PathBuf>,
     pub timeout_secs: Option<u64>,
+    pub rlimits: ResourceLimits,
 }
 
 #[derive(Debug, Clone)]
@@ -77,6 +116,18 @@ mod linux_impl {
     const CLONE_NEWUSER: c_int = 0x1000_0000;
     const CLONE_NEWNET: c_int = 0x4000_0000;
 
+    // Linux x86_64 setrlimit resource IDs (asm-generic/resource.h)
+    const RLIMIT_CPU: c_int = 0;
+    const RLIMIT_FSIZE: c_int = 1;
+    const RLIMIT_NPROC: c_int = 6;
+    const RLIMIT_AS: c_int = 9;
+
+    #[repr(C)]
+    struct RLimit {
+        rlim_cur: u64,
+        rlim_max: u64,
+    }
+
     const O_WRONLY: c_int = 1;
     const O_CLOEXEC: c_int = 0o2000000;
     const O_PATH: c_int = 0o10000000;
@@ -123,6 +174,18 @@ mod linux_impl {
         fn close(fd: c_int) -> c_int;
         fn getuid() -> u32;
         fn getgid() -> u32;
+        fn setrlimit(resource: c_int, rlim: *const RLimit) -> c_int;
+    }
+
+    unsafe fn apply_rlimit(resource: c_int, value: u64) -> io::Result<()> {
+        let lim = RLimit {
+            rlim_cur: value,
+            rlim_max: value,
+        };
+        if setrlimit(resource, &lim) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 
     pub fn query_landlock_abi() -> i32 {
@@ -315,6 +378,7 @@ mod linux_impl {
         let deny_bytes = b"deny".to_vec();
 
         let isolate_net = !cfg.network_enabled;
+        let rlimits = cfg.rlimits;
 
         let mut cmd = Command::new(&cfg.command[0]);
         if cfg.command.len() > 1 {
@@ -417,6 +481,20 @@ mod linux_impl {
                     return Err(err);
                 }
                 close(ruleset_fd);
+
+                // 6. Apply immutable kernel resource limits (cur == max) right before exec
+                if let Some(secs) = rlimits.max_cpu_secs {
+                    apply_rlimit(RLIMIT_CPU, secs)?;
+                }
+                if let Some(mb) = rlimits.max_file_mb {
+                    apply_rlimit(RLIMIT_FSIZE, mb.saturating_mul(1024 * 1024))?;
+                }
+                if let Some(procs) = rlimits.max_procs {
+                    apply_rlimit(RLIMIT_NPROC, procs)?;
+                }
+                if let Some(mb) = rlimits.max_memory_mb {
+                    apply_rlimit(RLIMIT_AS, mb.saturating_mul(1024 * 1024))?;
+                }
                 Ok(())
             });
         }
@@ -526,5 +604,21 @@ mod tests {
         assert!(!is_sensitive_env_key("PATH"));
         assert!(!is_sensitive_env_key("LANG"));
         assert!(!is_sensitive_env_key("AVOM_GUARD_ACTIVE"));
+    }
+
+    #[test]
+    fn test_resource_limits_summary() {
+        let empty = ResourceLimits::default();
+        assert!(empty.is_empty());
+        assert_eq!(empty.summary(), "none");
+
+        let set = ResourceLimits {
+            max_cpu_secs: Some(5),
+            max_memory_mb: Some(256),
+            max_procs: Some(64),
+            max_file_mb: Some(10),
+        };
+        assert!(!set.is_empty());
+        assert_eq!(set.summary(), "cpu=5s,mem=256MB,nproc=64,fsize=10MB");
     }
 }

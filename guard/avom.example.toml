@@ -12,6 +12,12 @@ deny_commands = ["nc", "ssh", "scp"]
 # Execution timeout in seconds (1..=3600)
 timeout_secs = 30
 
+# Kernel resource limits (setrlimit cur == max; immutable for the child process)
+# max_cpu_secs  = 15     # RLIMIT_CPU (1..=3600 seconds)
+# max_memory_mb = 512    # RLIMIT_AS (16..=65536 MiB virtual address space)
+# max_file_mb   = 50     # RLIMIT_FSIZE (1..=10240 MiB max single file size)
+# max_procs     = 256    # RLIMIT_NPROC (1..=4096; NOTE: Linux counts per host real UID total)
+
 # Extra Landlock paths (must be absolute; /, /etc, /root, /proc, /sys, .ssh, state_dir are forbidden)
 allow_read = []
 allow_write = []

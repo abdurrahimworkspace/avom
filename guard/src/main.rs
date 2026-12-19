@@ -6,9 +6,12 @@ mod sha256;
 mod snapshot;
 
 use audit::{append_entry, list_entries, verify_chain, AuditEntryInput};
-use config::{load_config, MAX_TIMEOUT_SECS};
+use config::{
+    load_config, MAX_CPU_SECS, MAX_FILE_MB, MAX_MEMORY_MB, MAX_PROCS, MAX_TIMEOUT_SECS,
+    MIN_MEMORY_MB,
+};
 use policy::{evaluate_policy, ActionLevel, PolicyRequest, TaintFlag};
-use sandbox::{probe_capabilities, run_sandboxed, SandboxConfig};
+use sandbox::{probe_capabilities, run_sandboxed, ResourceLimits, SandboxConfig};
 use snapshot::{create_snapshot, list_snapshots, rollback_snapshot};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,8 +28,9 @@ USAGE:
   avom-guard status [--state-dir <dir>] [--config <path>]
   avom-guard config validate --config <path> --state-dir <dir>
   avom-guard run --workspace <dir> --state-dir <dir> [--level <L0|L1|L2|L3|L4>]
-                   [--config <path>] [--timeout <secs>] [--allow-net]
-                   [--taint <untrusted|secret>]... [--confirm-human]
+                   [--config <path>] [--timeout <secs>]
+                   [--max-cpu <secs>] [--max-memory-mb <mb>] [--max-procs <n>] [--max-file-mb <mb>]
+                   [--allow-net] [--taint <untrusted|secret>]... [--confirm-human]
                    -- <command> [args...]
   avom-guard snapshot create --workspace <dir> --state-dir <dir> [--label <name>]
   avom-guard snapshot list --state-dir <dir>
@@ -141,12 +145,24 @@ fn cmd_status(args: &[String]) -> Result<i32, String> {
     Ok(0)
 }
 
+fn parse_bounded_u64(flag: &str, val: &str, min: u64, max: u64) -> Result<u64, String> {
+    let n: u64 = val.parse().map_err(|_| format!("Invalid {flag} '{val}'"))?;
+    if n < min || n > max {
+        return Err(format!("{flag} must be between {min} and {max}."));
+    }
+    Ok(n)
+}
+
 fn cmd_run(args: &[String]) -> Result<i32, String> {
     let mut workspace: Option<PathBuf> = None;
     let mut state_dir: Option<PathBuf> = None;
     let mut config_path: Option<PathBuf> = None;
     let mut level: Option<ActionLevel> = None;
     let mut cli_timeout: Option<u64> = None;
+    let mut cli_cpu: Option<u64> = None;
+    let mut cli_mem_mb: Option<u64> = None;
+    let mut cli_procs: Option<u64> = None;
+    let mut cli_file_mb: Option<u64> = None;
     let mut allow_net = false;
     let mut taints = Vec::<TaintFlag>::new();
     let mut human_approved = false;
@@ -168,13 +184,23 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
             }
             "--timeout" => {
                 let val = require_val(args, &mut i, "--timeout")?;
-                let secs: u64 = val.parse().map_err(|_| format!("Invalid --timeout '{val}'"))?;
-                if secs == 0 || secs > MAX_TIMEOUT_SECS {
-                    return Err(format!(
-                        "--timeout must be between 1 and {MAX_TIMEOUT_SECS} seconds."
-                    ));
-                }
-                cli_timeout = Some(secs);
+                cli_timeout = Some(parse_bounded_u64("--timeout", &val, 1, MAX_TIMEOUT_SECS)?);
+            }
+            "--max-cpu" => {
+                let val = require_val(args, &mut i, "--max-cpu")?;
+                cli_cpu = Some(parse_bounded_u64("--max-cpu", &val, 1, MAX_CPU_SECS)?);
+            }
+            "--max-memory-mb" => {
+                let val = require_val(args, &mut i, "--max-memory-mb")?;
+                cli_mem_mb = Some(parse_bounded_u64("--max-memory-mb", &val, MIN_MEMORY_MB, MAX_MEMORY_MB)?);
+            }
+            "--max-procs" => {
+                let val = require_val(args, &mut i, "--max-procs")?;
+                cli_procs = Some(parse_bounded_u64("--max-procs", &val, 1, MAX_PROCS)?);
+            }
+            "--max-file-mb" => {
+                let val = require_val(args, &mut i, "--max-file-mb")?;
+                cli_file_mb = Some(parse_bounded_u64("--max-file-mb", &val, 1, MAX_FILE_MB)?);
             }
             "--allow-net" => allow_net = true,
             "--confirm-human" => human_approved = true,
@@ -211,6 +237,12 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         .ok_or("Missing --level (and no default_level configured in avom.toml)")?;
     let effective_allow_net = allow_net || cfg.allow_net;
     let effective_timeout = cli_timeout.or(cfg.timeout_secs);
+    let effective_rlimits = ResourceLimits {
+        max_cpu_secs: cli_cpu.or(cfg.max_cpu_secs),
+        max_memory_mb: cli_mem_mb.or(cfg.max_memory_mb),
+        max_procs: cli_procs.or(cfg.max_procs),
+        max_file_mb: cli_file_mb.or(cfg.max_file_mb),
+    };
 
     let req = PolicyRequest {
         level: lvl,
@@ -268,6 +300,7 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         extra_read_paths: cfg.allow_read.clone(),
         extra_write_paths: cfg.allow_write.clone(),
         timeout_secs: effective_timeout,
+        rlimits: effective_rlimits,
     };
 
     let outcome = run_sandboxed(&sb_cfg).map_err(|e| format!("Sandbox execution failed: {e}"))?;
@@ -277,6 +310,10 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
             decision.reason,
             effective_timeout.unwrap_or(0)
         )
+    } else if outcome.exit_code == 152 && effective_rlimits.max_cpu_secs.is_some() {
+        format!("{} Terminated by RLIMIT_CPU (SIGXCPU).", decision.reason)
+    } else if outcome.exit_code == 153 && effective_rlimits.max_file_mb.is_some() {
+        format!("{} Terminated by RLIMIT_FSIZE (SIGXFSZ).", decision.reason)
     } else {
         decision.reason.clone()
     };
@@ -316,6 +353,9 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
             "  timeout     : {secs}s{}",
             if outcome.timed_out { " (TIMED OUT)" } else { "" }
         );
+    }
+    if !effective_rlimits.is_empty() {
+        eprintln!("  rlimits     : {}", effective_rlimits.summary());
     }
     eprintln!(
         "  snapshot_id : {}",
@@ -564,6 +604,13 @@ fn cmd_config(args: &[String]) -> Result<i32, String> {
                     .map(|s| s.to_string())
                     .unwrap_or_else(|| "none".into())
             );
+            let rlim = ResourceLimits {
+                max_cpu_secs: cfg.max_cpu_secs,
+                max_memory_mb: cfg.max_memory_mb,
+                max_procs: cfg.max_procs,
+                max_file_mb: cfg.max_file_mb,
+            };
+            println!("  rlimits       : {}", rlim.summary());
             println!(
                 "  deny_commands : {}",
                 if cfg.deny_commands.is_empty() {

@@ -4,6 +4,11 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 pub const MAX_TIMEOUT_SECS: u64 = 3600;
+pub const MAX_CPU_SECS: u64 = 3600;
+pub const MIN_MEMORY_MB: u64 = 16;
+pub const MAX_MEMORY_MB: u64 = 65536;
+pub const MAX_PROCS: u64 = 4096;
+pub const MAX_FILE_MB: u64 = 10240;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AvomConfig {
@@ -11,6 +16,10 @@ pub struct AvomConfig {
     pub allow_net: bool,
     pub deny_commands: Vec<String>,
     pub timeout_secs: Option<u64>,
+    pub max_cpu_secs: Option<u64>,
+    pub max_memory_mb: Option<u64>,
+    pub max_procs: Option<u64>,
+    pub max_file_mb: Option<u64>,
     pub allow_read: Vec<PathBuf>,
     pub allow_write: Vec<PathBuf>,
 }
@@ -265,6 +274,18 @@ pub fn parse_toml_str(src: &str) -> Result<AvomConfig, String> {
             "sandbox.timeout_secs" => {
                 cfg.timeout_secs = Some(parse_toml_u64(val)?);
             }
+            "sandbox.max_cpu_secs" => {
+                cfg.max_cpu_secs = Some(parse_toml_u64(val)?);
+            }
+            "sandbox.max_memory_mb" => {
+                cfg.max_memory_mb = Some(parse_toml_u64(val)?);
+            }
+            "sandbox.max_procs" => {
+                cfg.max_procs = Some(parse_toml_u64(val)?);
+            }
+            "sandbox.max_file_mb" => {
+                cfg.max_file_mb = Some(parse_toml_u64(val)?);
+            }
             "sandbox.allow_read" => {
                 let arr = parse_toml_string_array(val)?;
                 cfg.allow_read = arr.into_iter().map(PathBuf::from).collect();
@@ -419,6 +440,34 @@ pub fn validate_config(cfg: &AvomConfig, state_dir: &Path) -> Result<(), String>
             ));
         }
     }
+    if let Some(v) = cfg.max_cpu_secs {
+        if v == 0 || v > MAX_CPU_SECS {
+            return Err(format!(
+                "max_cpu_secs in avom.toml must be between 1 and {MAX_CPU_SECS}, got {v}."
+            ));
+        }
+    }
+    if let Some(v) = cfg.max_memory_mb {
+        if !(MIN_MEMORY_MB..=MAX_MEMORY_MB).contains(&v) {
+            return Err(format!(
+                "max_memory_mb in avom.toml must be between {MIN_MEMORY_MB} and {MAX_MEMORY_MB}, got {v}."
+            ));
+        }
+    }
+    if let Some(v) = cfg.max_procs {
+        if v == 0 || v > MAX_PROCS {
+            return Err(format!(
+                "max_procs in avom.toml must be between 1 and {MAX_PROCS}, got {v}."
+            ));
+        }
+    }
+    if let Some(v) = cfg.max_file_mb {
+        if v == 0 || v > MAX_FILE_MB {
+            return Err(format!(
+                "max_file_mb in avom.toml must be between 1 and {MAX_FILE_MB}, got {v}."
+            ));
+        }
+    }
 
     for cmd in &cfg.deny_commands {
         if cmd.trim().is_empty() {
@@ -544,6 +593,37 @@ allow_write = ["/var/tmp/build-cache"]
             let raw = format!("[sandbox]\ntimeout_secs = {bad}\n");
             let cfg = parse_toml_str(&raw).unwrap();
             assert!(validate_config(&cfg, Path::new("/tmp/avom-state")).is_err());
+        }
+    }
+
+    #[test]
+    fn test_rlimits_parsing_and_validation() {
+        let raw = r#"
+[sandbox]
+max_cpu_secs = 10
+max_memory_mb = 512
+max_procs = 128
+max_file_mb = 50
+"#;
+        let cfg = parse_toml_str(raw).unwrap();
+        assert_eq!(cfg.max_cpu_secs, Some(10));
+        assert_eq!(cfg.max_memory_mb, Some(512));
+        assert_eq!(cfg.max_procs, Some(128));
+        assert_eq!(cfg.max_file_mb, Some(50));
+        validate_config(&cfg, Path::new("/tmp/avom-state")).unwrap();
+
+        for bad in [
+            "[sandbox]\nmax_cpu_secs = 0\n",
+            "[sandbox]\nmax_memory_mb = 4\n",
+            "[sandbox]\nmax_memory_mb = 999999\n",
+            "[sandbox]\nmax_procs = 0\n",
+            "[sandbox]\nmax_file_mb = 0\n",
+        ] {
+            let c = parse_toml_str(bad).unwrap();
+            assert!(
+                validate_config(&c, Path::new("/tmp/avom-state")).is_err(),
+                "expected rejection for: {bad}"
+            );
         }
     }
 }
