@@ -15,7 +15,7 @@ Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap mod
 | :--- | :--- | :--- | :--- | :--- |
 | **Modul 01** | Fase 0 | Syscall, Kernel Security Boundary, & Sandbox Rust | `avom-guard` v0.1 (Landlock, NetNS, CAS Rollback, Audit Hash) | **TERSEDIA** |
 | **Modul 02** | Fase 1 | Policy Deklaratif (`avom.toml`), `rlimit`, & AI Tool Proxy (MCP) | Guard v0.2 + `proxy/avom_mcp.py` + `test_mcp.py` | **TERSEDIA** |
-| **Modul 03** | Fase 1–2 | Manajemen Memori, Proses, `cgroups v2`, & Performa Anti-Ngelag | Virtual memory, `zram`, `sched_ext`/BORE, *auto-unload* model AI | Terjadwal |
+| **Modul 03** | Fase 1–2 | Manajemen Memori, Proses, `cgroups v2`, & Performa Anti-Ngelag | `core/avom_core/` (Router, Quarantine, Anti-Lag Daemon) | **TERSEDIA** |
 | **Modul 04** | Fase 2 | Grafis Modern Linux: Wayland, PipeWire, DMA-BUF, & GUI Broker | Layar virtual, capture GPU *zero-copy*, `libei`, gate konfirmasi L3 | Terjadwal |
 | **Modul 05** | Fase 3 | Membangun AVOM Shell & Sistem Tema Berbasis AI | Compositor adaptif (Floating/Tiling/AI Flow) & *Secure Layer* | Terjadwal |
 | **Modul 06** | Fase 3–4 | Boot Process, Kernel Tuning ala CachyOS, Btrfs, & Immutable Image | UEFI hingga systemd, `bootc`/Nix, ISO bootable VirtualBox | Terjadwal |
@@ -32,3 +32,4 @@ Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap mod
 ## Dokumen Saat Ini
 - [Modul 01: Syscall, Kernel Security Boundary, & Sandbox Rust](modul-01-syscall-dan-kernel-sandbox.md)
 - [Modul 02: Kebijakan Deklaratif (`avom.toml`), Resource Limits (`rlimit`), & AI Tool Proxy (MCP)](modul-02-policy-dan-mcp-proxy.md)
+- [Modul 03: Memori, `cgroups v2`, Scheduler, & Arsitektur Anti-Ngelag AI](modul-03-memori-cgroups-dan-anti-lag.md)
