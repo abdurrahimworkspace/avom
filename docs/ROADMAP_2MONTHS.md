@@ -30,19 +30,31 @@ Rencana eksekusi **AVOM OS** selama masa libur 2 bulan menuju prototipe nyata di
 
 ---
 
-## 3. Tiket Aktif Sprint 2 (`AVOM-2`, Sprint ID `5` — Aktif)
+## 3. Rekap Sprint 2 (`AVOM-2`, Sprint ID `5` — Selesai 5/5 Done)
 
-| Key | Tipe | Prioritas | Poin | Ringkasan & Subtask | Dependensi |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `AVOM-10` | Story | High | 5 | Fondasi `core/` & Hybrid Model Router (`AVOM-11`..`AVOM-13`) | — |
-| `AVOM-14` | Story | High | 5 | Pelacak *taint* otomatis & Dual-LLM Quarantine (`AVOM-15`..`AVOM-17`) | Blocked by `AVOM-10` |
-| `AVOM-18` | Story | High | 8 | Daemon Anti-Ngelag `cgroups v2` & auto-unload (`AVOM-19`..`AVOM-21`) | Blocked by `AVOM-10` |
-| `AVOM-22` | Task | Medium | 3 | Demo E2E Sprint 2 & benchmark anti-lag (`AVOM-23`..`AVOM-24`) | Blocked by `AVOM-14`, `AVOM-18` |
-| `AVOM-25` | Task | Medium | 3 | Kurikulum Modul 03 + DOCX hitam-transparan (`AVOM-26`..`AVOM-27`) | Blocked by `AVOM-22` |
+| Key | Ringkasan Tugas & Subtask | Status |
+| :--- | :--- | :--- |
+| `AVOM-10` | Fondasi `core/` & Hybrid Model Router (`AVOM-11`..`AVOM-13`) | **Done** (`0ebcb74`) |
+| `AVOM-14` | Pelacak *taint* otomatis & Dual-LLM Quarantine (`AVOM-15`..`AVOM-17`) | **Done** (`99476a5`) |
+| `AVOM-18` | Daemon Anti-Ngelag `cgroups v2` & auto-unload (`AVOM-19`..`AVOM-21`) | **Done** (`948b7a5`) |
+| `AVOM-22` | Demo E2E Sprint 2, benchmark anti-lag & CI (`AVOM-23`..`AVOM-24`) | **Done** (`e5ad768`) |
+| `AVOM-25` | Kurikulum Modul 03 + DOCX hitam-transparan (`AVOM-26`..`AVOM-27`) | **Done** (`f55cd43`) |
 
 ---
 
-## 4. Alur Kerja Harian Profesional
+## 4. Tiket Sprint 3 (`AVOM-3`, Sprint ID `6` — Siap Dimulai Besok)
+
+| Key | Tipe | Prioritas | Poin | Ringkasan & Subtask | Dependensi |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `AVOM-28` | Story | High | 5 | Setup Headless Wayland Output VM (`AVOM-29`..`AVOM-31`) | — |
+| `AVOM-32` | Story | High | 5 | Pipeline Capture Layar GPU/PipeWire & Headless (`AVOM-33`..`AVOM-34`) | Blocked by `AVOM-28` |
+| `AVOM-35` | Story | High | 8 | Virtual Input Broker (`libei`/`uinput`) & Focus Guard (`AVOM-36`..`AVOM-38`) | Blocked by `AVOM-28` |
+| `AVOM-39` | Story | High | 8 | Pop-up Konfirmasi L3 Hardware-Only / Anti-Klik AI (`AVOM-40`..`AVOM-41`) | Blocked by `AVOM-32`, `AVOM-35` |
+| `AVOM-42` | Task | Medium | 3 | Demo E2E Sprint 3 & Kurikulum Modul 04 + DOCX (`AVOM-43`..`AVOM-44`) | Blocked by `AVOM-39` |
+
+---
+
+## 5. Alur Kerja Harian Profesional
 1. **Satu Tiket Fokus:** Kerjakan 1–2 tiket aktif di kolom *In Progress* sampai selesai dan teruji.
 2. **Format Commit:** `type(scope): [AVOM-X] deskripsi singkat` (contoh: `feat(guard): [AVOM-6] parse avom.toml project policy`), lalu tautkan commit ke tiket Jira.
 3. **Aturan 10 Baris/Hari:** Di hari paling sibuk sekalipun, minimal kirim 10 baris kode, 1 unit test, atau 1 langkah lab yang terverifikasi—tidak boleh nol.
