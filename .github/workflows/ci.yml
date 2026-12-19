@@ -31,6 +31,7 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           ./guard/target/x86_64-unknown-linux-musl/release/avom-guard status
           bash tests/redteam_suite.sh guard/target/x86_64-unknown-linux-musl/release/avom-guard
+          AVOM_GUARD_BIN=./guard/target/x86_64-unknown-linux-musl/release/avom-guard python3 proxy/test_mcp.py
 
   curriculum-docx-audit:
     runs-on: ubuntu-latest
