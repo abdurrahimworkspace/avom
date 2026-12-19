@@ -1,5 +1,15 @@
 """AVOM Core v0.1 — Model-neutral AI orchestrator, taint quarantine, and anti-lag lifecycle."""
 
+from .lifecycle import (
+    CgroupV2Controller,
+    LifecycleDaemon,
+    LifecycleEvent,
+    LifecyclePolicy,
+    MemStats,
+    detect_heavy_processes,
+    read_mem_stats,
+    read_process_rss_kb,
+)
 from .providers import (
     CloudApiProvider,
     ModelMessage,
@@ -14,9 +24,14 @@ from .router import HybridModelRouter, RoutingContext, RoutingDecision, TaskComp
 from .taint import SessionContext, TaintEvent
 
 __all__ = [
+    "CgroupV2Controller",
     "CloudApiProvider",
     "DualLlmOrchestrator",
     "HybridModelRouter",
+    "LifecycleDaemon",
+    "LifecycleEvent",
+    "LifecyclePolicy",
+    "MemStats",
     "ModelMessage",
     "ModelProvider",
     "ModelRequest",
@@ -29,5 +44,8 @@ __all__ = [
     "SimulatedProvider",
     "TaintEvent",
     "TaskComplexity",
+    "detect_heavy_processes",
     "detect_injection_signals",
+    "read_mem_stats",
+    "read_process_rss_kb",
 ]

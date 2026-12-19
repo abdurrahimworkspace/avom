@@ -9,14 +9,20 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from avom_core import (
+    CgroupV2Controller,
     DualLlmOrchestrator,
     HybridModelRouter,
+    LifecycleDaemon,
+    LifecyclePolicy,
     ModelMessage,
     ModelRequest,
     RoutingContext,
     SessionContext,
     SimulatedProvider,
     TaskComplexity,
+    detect_heavy_processes,
+    read_mem_stats,
+    read_process_rss_kb,
 )
 
 
@@ -146,6 +152,115 @@ class TestTaintAndQuarantine(unittest.TestCase):
             self.assertEqual(res_l3["exit_code"], 126)
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+class TestLifecycleDaemon(unittest.TestCase):
+    def test_proc_fixture_parsing_and_heavy_trigger(self) -> None:
+        proc_dir = tempfile.mkdtemp(prefix="avom-proc-fix-")
+        try:
+            Path(proc_dir, "meminfo").write_text(
+                "MemTotal:       10000000 kB\n"
+                "MemFree:         1000000 kB\n"
+                "MemAvailable:    1200000 kB\n",
+                encoding="utf-8",
+            )
+            Path(proc_dir, "pressure").mkdir(parents=True, exist_ok=True)
+            Path(proc_dir, "pressure", "memory").write_text(
+                "some avg10=12.50 avg60=4.00 avg300=1.00 total=500\n"
+                "full avg10=2.00 avg60=1.00 avg300=0.00 total=100\n",
+                encoding="utf-8",
+            )
+            stats = read_mem_stats(proc_dir)
+            self.assertEqual(stats.mem_total_kb, 10000000)
+            self.assertEqual(stats.mem_available_kb, 1200000)
+            self.assertAlmostEqual(stats.mem_used_pct, 88.0, places=1)
+            self.assertAlmostEqual(stats.psi_some_avg10, 12.5, places=2)
+
+            p99 = Path(proc_dir, "999999")
+            p99.mkdir()
+            (p99 / "comm").write_text("blender\n", encoding="utf-8")
+            (p99 / "cmdline").write_bytes(b"/usr/bin/blender\x00--render\x00")
+            (p99 / "status").write_text("Name:\tblender\nVmRSS:\t  524288 kB\n", encoding="utf-8")
+
+            self.assertEqual(read_process_rss_kb(999999, proc_dir), 524288)
+            heavy = detect_heavy_processes(("blender", "resolve"), proc_root=proc_dir)
+            self.assertEqual(len(heavy), 1)
+            self.assertEqual(heavy[0][0], 999999)
+
+            local = SimulatedProvider("ollama-local", is_local=True, model="qwen2.5:1.5b")
+            daemon = LifecycleDaemon(
+                policy=LifecyclePolicy(mem_pressure_pct=85.0),
+                cgroup=CgroupV2Controller(root_path=proc_dir),
+                ollama_provider=local,
+            )
+            daemon.register_worker(999999)
+            ev = daemon.evaluate_once(proc_root=proc_dir)
+            self.assertIsNotNone(ev)
+            assert ev is not None
+            self.assertIn("mem_pressure", ev.reason)
+            self.assertEqual(daemon.state, "UNLOADED")
+            self.assertEqual(local.unloaded_count, 1)
+        finally:
+            shutil.rmtree(proc_dir, ignore_errors=True)
+
+    def test_real_linux_worker_memory_reclaim(self) -> None:
+        if not Path("/proc/meminfo").exists():
+            self.skipTest("Linux /proc required for real RSS reclamation benchmark")
+
+        worker = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import time; "
+                    "b = bytearray(48 * 1024 * 1024); "
+                    "b[0::4096] = b'Z' * len(b[0::4096]); "
+                    "print('READY', flush=True); "
+                    "time.sleep(20)"
+                ),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        heavy = None
+        try:
+            assert worker.stdout is not None
+            self.assertEqual(worker.stdout.readline().strip(), "READY")
+            rss_before = read_process_rss_kb(worker.pid)
+            self.assertGreater(rss_before, 30000)
+
+            local = SimulatedProvider("ollama-local", is_local=True, model="qwen2.5:1.5b")
+            daemon = LifecycleDaemon(
+                policy=LifecyclePolicy(heavy_process_names=("avom-heavy-sim",)),
+                ollama_provider=local,
+            )
+            daemon.register_worker(worker.pid)
+
+            heavy = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(10)", "--avom-tag=avom-heavy-sim"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            ev = daemon.evaluate_once()
+            self.assertIsNotNone(ev)
+            assert ev is not None
+            self.assertIn("heavy_process_detected", ev.reason)
+            self.assertGreater(ev.reclaimed_kb, 30000)
+            self.assertLess(ev.reaction_ms, 5000.0)
+            self.assertEqual(read_process_rss_kb(worker.pid), 0)
+            self.assertEqual(local.unloaded_count, 1)
+        finally:
+            if heavy is not None:
+                heavy.terminate()
+                heavy.wait(timeout=3)
+            if worker.poll() is None:
+                worker.terminate()
+                worker.wait(timeout=3)
+            if worker.stdout:
+                worker.stdout.close()
+            if worker.stderr:
+                worker.stderr.close()
 
 
 if __name__ == "__main__":
