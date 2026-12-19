@@ -51,3 +51,4 @@ jobs:
         run: |
           python curriculum/tools/md_to_docx.py curriculum/README.md /tmp/AVOM_Kurikulum_Master.docx
           python curriculum/tools/md_to_docx.py curriculum/modul-01-syscall-dan-kernel-sandbox.md /tmp/AVOM_Modul_01.docx
+          python curriculum/tools/md_to_docx.py curriculum/modul-02-policy-dan-mcp-proxy.md /tmp/AVOM_Modul_02.docx
