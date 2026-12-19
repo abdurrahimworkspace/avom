@@ -1,10 +1,12 @@
 mod audit;
+mod config;
 mod policy;
 mod sandbox;
 mod sha256;
 mod snapshot;
 
 use audit::{append_entry, list_entries, verify_chain, AuditEntryInput};
+use config::{load_config, MAX_TIMEOUT_SECS};
 use policy::{evaluate_policy, ActionLevel, PolicyRequest, TaintFlag};
 use sandbox::{probe_capabilities, run_sandboxed, SandboxConfig};
 use snapshot::{create_snapshot, list_snapshots, rollback_snapshot};
@@ -20,9 +22,11 @@ Open-source independent boundary for AI-native computing
 
 USAGE:
   avom-guard init --workspace <dir> --state-dir <dir>
-  avom-guard status [--state-dir <dir>]
-  avom-guard run --workspace <dir> --state-dir <dir> --level <L0|L1|L2|L3|L4>
-                   [--allow-net] [--taint <untrusted|secret>]... [--confirm-human]
+  avom-guard status [--state-dir <dir>] [--config <path>]
+  avom-guard config validate --config <path> --state-dir <dir>
+  avom-guard run --workspace <dir> --state-dir <dir> [--level <L0|L1|L2|L3|L4>]
+                   [--config <path>] [--timeout <secs>] [--allow-net]
+                   [--taint <untrusted|secret>]... [--confirm-human]
                    -- <command> [args...]
   avom-guard snapshot create --workspace <dir> --state-dir <dir> [--label <name>]
   avom-guard snapshot list --state-dir <dir>
@@ -93,10 +97,12 @@ fn cmd_init(args: &[String]) -> Result<i32, String> {
 
 fn cmd_status(args: &[String]) -> Result<i32, String> {
     let mut state_dir: Option<PathBuf> = None;
+    let mut config_path: Option<PathBuf> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--state-dir" => state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?)),
+            "--config" => config_path = Some(PathBuf::from(require_val(args, &mut i, "--config")?)),
             other => return Err(format!("Unknown flag '{other}' for status")),
         }
         i += 1;
@@ -118,7 +124,13 @@ fn cmd_status(args: &[String]) -> Result<i32, String> {
     if let Some(state) = state_dir {
         let snaps = list_snapshots(&state).map_err(|e| format!("Failed listing snapshots: {e}"))?;
         let verify = verify_chain(&state).map_err(|e| format!("Failed verifying audit: {e}"))?;
+        let cfg_status = match load_config(config_path.as_deref(), &state) {
+            Ok(Some((p, _))) => canonical_or_raw(&p),
+            Ok(None) => "none".to_string(),
+            Err(e) => format!("INVALID ({e})"),
+        };
         println!("  state_dir      : {}", canonical_or_raw(&state));
+        println!("  config         : {cfg_status}");
         println!("  snapshots      : {}", snaps.len());
         println!(
             "  audit_chain    : {} ({} entries)",
@@ -132,7 +144,9 @@ fn cmd_status(args: &[String]) -> Result<i32, String> {
 fn cmd_run(args: &[String]) -> Result<i32, String> {
     let mut workspace: Option<PathBuf> = None;
     let mut state_dir: Option<PathBuf> = None;
+    let mut config_path: Option<PathBuf> = None;
     let mut level: Option<ActionLevel> = None;
+    let mut cli_timeout: Option<u64> = None;
     let mut allow_net = false;
     let mut taints = Vec::<TaintFlag>::new();
     let mut human_approved = false;
@@ -147,9 +161,20 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         match args[i].as_str() {
             "--workspace" => workspace = Some(PathBuf::from(require_val(args, &mut i, "--workspace")?)),
             "--state-dir" => state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?)),
+            "--config" => config_path = Some(PathBuf::from(require_val(args, &mut i, "--config")?)),
             "--level" => {
                 let val = require_val(args, &mut i, "--level")?;
                 level = Some(ActionLevel::from_str(&val)?);
+            }
+            "--timeout" => {
+                let val = require_val(args, &mut i, "--timeout")?;
+                let secs: u64 = val.parse().map_err(|_| format!("Invalid --timeout '{val}'"))?;
+                if secs == 0 || secs > MAX_TIMEOUT_SECS {
+                    return Err(format!(
+                        "--timeout must be between 1 and {MAX_TIMEOUT_SECS} seconds."
+                    ));
+                }
+                cli_timeout = Some(secs);
             }
             "--allow-net" => allow_net = true,
             "--confirm-human" => human_approved = true,
@@ -167,7 +192,6 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
 
     let ws = workspace.ok_or("Missing --workspace")?;
     let state = state_dir.ok_or("Missing --state-dir")?;
-    let lvl = level.ok_or("Missing --level")?;
     if command.is_empty() {
         return Err("Missing command after '--'".into());
     }
@@ -176,12 +200,25 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
     }
     fs::create_dir_all(&state).map_err(|e| format!("Failed creating state-dir: {e}"))?;
 
+    let loaded = load_config(config_path.as_deref(), &state)?;
+    let (loaded_path, cfg) = match loaded {
+        Some((p, c)) => (Some(p), c),
+        None => (None, config::AvomConfig::default()),
+    };
+
+    let lvl = level
+        .or(cfg.default_level)
+        .ok_or("Missing --level (and no default_level configured in avom.toml)")?;
+    let effective_allow_net = allow_net || cfg.allow_net;
+    let effective_timeout = cli_timeout.or(cfg.timeout_secs);
+
     let req = PolicyRequest {
         level: lvl,
-        allow_net,
+        allow_net: effective_allow_net,
         taints: taints.clone(),
         human_approved,
         command: command.clone(),
+        extra_deny_commands: cfg.deny_commands.clone(),
     };
     let decision = evaluate_policy(&req);
     let taint_strs: Vec<String> = taints.iter().map(|t| t.as_str().to_string()).collect();
@@ -222,15 +259,27 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         None
     };
 
-    let cfg = SandboxConfig {
+    let sb_cfg = SandboxConfig {
         workspace: ws.clone(),
         state_dir: state.clone(),
         workspace_writable: decision.workspace_writable,
         network_enabled: decision.network_enabled,
         command: command.clone(),
+        extra_read_paths: cfg.allow_read.clone(),
+        extra_write_paths: cfg.allow_write.clone(),
+        timeout_secs: effective_timeout,
     };
 
-    let outcome = run_sandboxed(&cfg).map_err(|e| format!("Sandbox execution failed: {e}"))?;
+    let outcome = run_sandboxed(&sb_cfg).map_err(|e| format!("Sandbox execution failed: {e}"))?;
+    let audit_reason = if outcome.timed_out {
+        format!(
+            "{} Execution timed out after {}s and was terminated (exit 124).",
+            decision.reason,
+            effective_timeout.unwrap_or(0)
+        )
+    } else {
+        decision.reason.clone()
+    };
 
     let entry = append_entry(
         &state,
@@ -239,7 +288,7 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
             level: lvl.as_str().into(),
             taints: taint_strs.clone(),
             decision: "ALLOW".into(),
-            reason: decision.reason.clone(),
+            reason: audit_reason,
             workspace: canonical_or_raw(&ws),
             command: command.clone(),
             snapshot_id: snap_id.clone(),
@@ -250,6 +299,9 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
 
     eprintln!("[AVOM Guard] EXECUTED");
     eprintln!("  level       : {lvl} (rw={})", decision.workspace_writable);
+    if let Some(p) = &loaded_path {
+        eprintln!("  config      : {}", canonical_or_raw(p));
+    }
     eprintln!(
         "  taints      : {}",
         if taint_strs.is_empty() { "NONE".into() } else { taint_strs.join(",") }
@@ -259,6 +311,12 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         outcome.landlock_abi,
         if outcome.netns_isolated { "ISOLATED" } else { "OPEN" }
     );
+    if let Some(secs) = effective_timeout {
+        eprintln!(
+            "  timeout     : {secs}s{}",
+            if outcome.timed_out { " (TIMED OUT)" } else { "" }
+        );
+    }
     eprintln!(
         "  snapshot_id : {}",
         snap_id.as_deref().unwrap_or("none")
@@ -466,6 +524,62 @@ fn cmd_audit(args: &[String]) -> Result<i32, String> {
     }
 }
 
+fn cmd_config(args: &[String]) -> Result<i32, String> {
+    if args.is_empty() {
+        return Err("Missing config subcommand (validate)".into());
+    }
+    match args[0].as_str() {
+        "validate" => {
+            let mut config_path: Option<PathBuf> = None;
+            let mut state_dir: Option<PathBuf> = None;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--config" => {
+                        config_path = Some(PathBuf::from(require_val(args, &mut i, "--config")?))
+                    }
+                    "--state-dir" => {
+                        state_dir = Some(PathBuf::from(require_val(args, &mut i, "--state-dir")?))
+                    }
+                    other => return Err(format!("Unknown flag '{other}' for config validate")),
+                }
+                i += 1;
+            }
+            let cfg_file = config_path.ok_or("Missing --config")?;
+            let state = state_dir.ok_or("Missing --state-dir")?;
+            let Some((path, cfg)) = load_config(Some(&cfg_file), &state)? else {
+                return Err("No config loaded.".into());
+            };
+            println!("[AVOM Guard] Config VALID: {}", canonical_or_raw(&path));
+            println!(
+                "  default_level : {}",
+                cfg.default_level
+                    .map(|l| l.as_str().to_string())
+                    .unwrap_or_else(|| "none".into())
+            );
+            println!("  allow_net     : {}", cfg.allow_net);
+            println!(
+                "  timeout_secs  : {}",
+                cfg.timeout_secs
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| "none".into())
+            );
+            println!(
+                "  deny_commands : {}",
+                if cfg.deny_commands.is_empty() {
+                    "none".into()
+                } else {
+                    cfg.deny_commands.join(", ")
+                }
+            );
+            println!("  allow_read    : {} paths", cfg.allow_read.len());
+            println!("  allow_write   : {} paths", cfg.allow_write.len());
+            Ok(0)
+        }
+        other => Err(format!("Unknown config subcommand '{other}'")),
+    }
+}
+
 fn run_cli() -> Result<i32, String> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 || matches!(args[1].as_str(), "-h" | "--help" | "help") {
@@ -476,6 +590,7 @@ fn run_cli() -> Result<i32, String> {
     match args[1].as_str() {
         "init" => cmd_init(&args[2..]),
         "status" => cmd_status(&args[2..]),
+        "config" => cmd_config(&args[2..]),
         "run" => cmd_run(&args[2..]),
         "snapshot" => cmd_snapshot(&args[2..]),
         "rollback" => cmd_rollback(&args[2..]),

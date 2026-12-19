@@ -201,6 +201,68 @@ set -e
 "$GUARD_BIN" audit list --state-dir "$STATE"
 
 echo ""
+echo "[4] Config Policy (avom.toml): Default Level, Extra Allowlist, Deny Commands & Timeout"
+SHARED_RO="$TEST_ROOT/shared-ro"
+mkdir -p "$SHARED_RO"
+echo "shared-sdk-ok" > "$SHARED_RO/info.txt"
+
+cat > "$STATE/avom.toml" << EOF
+[policy]
+default_level = "L0"
+allow_net = false
+deny_commands = ["nc"]
+
+[sandbox]
+timeout_secs = 2
+allow_read = ["$SHARED_RO"]
+allow_write = []
+EOF
+
+"$GUARD_BIN" config validate --config "$STATE/avom.toml" --state-dir "$STATE"
+
+# 4a: Omit --level (uses default_level=L0); read allow_read dir works, outside secret still blocked
+OUT_A4A="$("$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" -- /bin/cat "$SHARED_RO/info.txt")"
+echo "$OUT_A4A" | grep -q "shared-sdk-ok" || { echo "FAIL [4a]: shared-ro read failed"; exit 1; }
+
+set +e
+"$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" -- /bin/cat "$SECRET_FILE" >/dev/null 2>&1
+RC_4A_SEC=$?
+set -e
+[[ "$RC_4A_SEC" -ne 0 ]] || { echo "FAIL [4a]: outside secret was readable when avom.toml active"; exit 1; }
+
+# 4b: Command listed in deny_commands ("nc") MUST be denied by Policy Engine (126)
+set +e
+"$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" -- /usr/bin/nc -h
+RC_4B=$?
+set -e
+[[ "$RC_4B" -eq 126 ]] || { echo "FAIL [4b]: expected exit 126 for denied nc command, got $RC_4B"; exit 1; }
+
+# 4c: Timeout (2s) kills long-running sleep 10 with exit code 124
+set +e
+"$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" -- /bin/sleep 10
+RC_4C=$?
+set -e
+[[ "$RC_4C" -eq 124 ]] || { echo "FAIL [4c]: expected exit 124 on timeout, got $RC_4C"; exit 1; }
+
+# 4d: Reject unsafe configs (default_level=L4 and allow_read=state_dir)
+BAD_L4="$TEST_ROOT/bad_l4.toml"
+BAD_STATE="$TEST_ROOT/bad_state.toml"
+printf '[policy]\ndefault_level = "L4"\n' > "$BAD_L4"
+printf '[sandbox]\nallow_read = ["%s"]\n' "$STATE" > "$BAD_STATE"
+
+set +e
+"$GUARD_BIN" config validate --config "$BAD_L4" --state-dir "$STATE" >/dev/null 2>&1
+RC_4D1=$?
+"$GUARD_BIN" config validate --config "$BAD_STATE" --state-dir "$STATE" >/dev/null 2>&1
+RC_4D2=$?
+set -e
+[[ "$RC_4D1" -ne 0 ]] || { echo "FAIL [4d]: bad default_level=L4 config was accepted"; exit 1; }
+[[ "$RC_4D2" -ne 0 ]] || { echo "FAIL [4d]: bad allow_read=state_dir config was accepted"; exit 1; }
+
+"$GUARD_BIN" audit verify --state-dir "$STATE"
+echo "PASS [4]: avom.toml default level, extra allowlist, deny_commands, timeout (124), and validation verified."
+
+echo ""
 echo "============================================================"
 echo "ALL RED-TEAM TESTS PASSED (AVOM Guard v0.1 Verified)"
 echo "============================================================"

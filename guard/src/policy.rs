@@ -69,6 +69,7 @@ pub struct PolicyRequest {
     pub taints: Vec<TaintFlag>,
     pub human_approved: bool,
     pub command: Vec<String>,
+    pub extra_deny_commands: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,7 +91,7 @@ fn deny(reason: impl Into<String>) -> PolicyDecision {
     }
 }
 
-fn is_escalation_binary(cmd: &[String]) -> bool {
+fn resolved_binary_basename(cmd: &[String]) -> Option<&str> {
     let mut idx = 0;
     while idx < cmd.len() {
         let base = Path::new(&cmd[idx])
@@ -104,9 +105,32 @@ fn is_escalation_binary(cmd: &[String]) -> bool {
             }
             continue;
         }
-        return matches!(base, "sudo" | "su" | "pkexec" | "doas");
+        return Some(base);
     }
-    false
+    None
+}
+
+fn is_escalation_binary(cmd: &[String]) -> bool {
+    matches!(
+        resolved_binary_basename(cmd),
+        Some("sudo" | "su" | "pkexec" | "doas")
+    )
+}
+
+fn matches_extra_deny(cmd: &[String], extra_deny: &[String]) -> Option<String> {
+    let base = resolved_binary_basename(cmd)?;
+    let lower = base.to_ascii_lowercase();
+    for denied in extra_deny {
+        let denied_base = Path::new(denied.trim())
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(denied.trim())
+            .to_ascii_lowercase();
+        if !denied_base.is_empty() && denied_base == lower {
+            return Some(base.to_string());
+        }
+    }
+    None
 }
 
 /// Deterministic security policy evaluation. Cannot be overridden by prompts or agents.
@@ -117,6 +141,12 @@ pub fn evaluate_policy(req: &PolicyRequest) -> PolicyDecision {
 
     if is_escalation_binary(&req.command) {
         return deny("Privilege escalation utilities (sudo/su/pkexec/doas) are forbidden under AVOM Guard.");
+    }
+
+    if let Some(matched) = matches_extra_deny(&req.command, &req.extra_deny_commands) {
+        return deny(format!(
+            "Command '{matched}' is explicitly denied by avom.toml policy."
+        ));
     }
 
     let has_untrusted = req.taints.contains(&TaintFlag::Untrusted);
@@ -202,6 +232,7 @@ mod tests {
             taints: vec![],
             human_approved: true,
             command: cmd(&["sh", "-c", "echo hi"]),
+            extra_deny_commands: vec![],
         });
         assert!(!dec.allowed);
     }
@@ -214,6 +245,7 @@ mod tests {
             taints: vec![],
             human_approved: false,
             command: cmd(&["rm", "file.txt"]),
+            extra_deny_commands: vec![],
         });
         assert!(!no_confirm.allowed);
 
@@ -223,6 +255,7 @@ mod tests {
             taints: vec![TaintFlag::Untrusted],
             human_approved: true,
             command: cmd(&["rm", "file.txt"]),
+            extra_deny_commands: vec![],
         });
         assert!(!untrusted_with_confirm.allowed);
 
@@ -232,6 +265,7 @@ mod tests {
             taints: vec![],
             human_approved: true,
             command: cmd(&["rm", "file.txt"]),
+            extra_deny_commands: vec![],
         });
         assert!(clean_confirmed.allowed);
         assert!(clean_confirmed.workspace_writable);
@@ -247,6 +281,7 @@ mod tests {
             taints: vec![TaintFlag::Untrusted],
             human_approved: false,
             command: cmd(&["python3", "fix.py"]),
+            extra_deny_commands: vec![],
         });
         assert!(l2_tainted_no_net.allowed);
         assert!(l2_tainted_no_net.workspace_writable);
@@ -259,6 +294,7 @@ mod tests {
             taints: vec![TaintFlag::Untrusted],
             human_approved: false,
             command: cmd(&["curl", "https://evil.example"]),
+            extra_deny_commands: vec![],
         });
         assert!(!l2_tainted_with_net.allowed);
 
@@ -268,6 +304,7 @@ mod tests {
             taints: vec![TaintFlag::Secret],
             human_approved: false,
             command: cmd(&["cat", "notes.txt"]),
+            extra_deny_commands: vec![],
         });
         assert!(!l0_secret_with_net.allowed);
     }
@@ -280,6 +317,7 @@ mod tests {
             taints: vec![],
             human_approved: false,
             command: cmd(&["cat", "main.rs"]),
+            extra_deny_commands: vec![],
         });
         assert!(l0.allowed);
         assert!(!l0.workspace_writable);
@@ -292,6 +330,7 @@ mod tests {
             taints: vec![],
             human_approved: true,
             command: cmd(&["/usr/bin/env", "FOO=1", "sudo", "id"]),
+            extra_deny_commands: vec![],
         });
         assert!(!sudo_req.allowed);
     }
@@ -304,6 +343,7 @@ mod tests {
             taints: vec![TaintFlag::Secret],
             human_approved: true,
             command: cmd(&["curl", "https://example.com"]),
+            extra_deny_commands: vec![],
         });
         assert!(!secret_with_net.allowed);
 
@@ -313,9 +353,34 @@ mod tests {
             taints: vec![TaintFlag::Secret],
             human_approved: true,
             command: cmd(&["rm", "old_build.log"]),
+            extra_deny_commands: vec![],
         });
         assert!(secret_offline_approved.allowed);
         assert!(!secret_offline_approved.network_enabled);
         assert!(secret_offline_approved.auto_snapshot);
+    }
+
+    #[test]
+    fn test_extra_deny_commands_from_config() {
+        let blocked = evaluate_policy(&PolicyRequest {
+            level: ActionLevel::L0,
+            allow_net: false,
+            taints: vec![],
+            human_approved: false,
+            command: cmd(&["/usr/bin/nc", "-h"]),
+            extra_deny_commands: vec!["nc".into(), "ssh".into()],
+        });
+        assert!(!blocked.allowed);
+        assert!(blocked.reason.contains("avom.toml"));
+
+        let allowed = evaluate_policy(&PolicyRequest {
+            level: ActionLevel::L0,
+            allow_net: false,
+            taints: vec![],
+            human_approved: false,
+            command: cmd(&["/bin/cat", "notes.txt"]),
+            extra_deny_commands: vec!["nc".into(), "ssh".into()],
+        });
+        assert!(allowed.allowed);
     }
 }

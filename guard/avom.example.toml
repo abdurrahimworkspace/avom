@@ -1,0 +1,17 @@
+# Example declarative project policy for AVOM Guard (avom.toml)
+# Place this inside --state-dir (e.g. /path/to/guard-state/avom.toml)
+# or pass explicitly via --config <path>.
+
+[policy]
+# Allowed defaults: "L0", "L1", or "L2" (L3 and L4 are rejected by Guard)
+default_level = "L0"
+allow_net = false
+deny_commands = ["nc", "ssh", "scp"]
+
+[sandbox]
+# Execution timeout in seconds (1..=3600)
+timeout_secs = 30
+
+# Extra Landlock paths (must be absolute; /, /etc, /root, /proc, /sys, .ssh, state_dir are forbidden)
+allow_read = []
+allow_write = []

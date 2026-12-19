@@ -16,6 +16,9 @@ pub struct SandboxConfig {
     pub workspace_writable: bool,
     pub network_enabled: bool,
     pub command: Vec<String>,
+    pub extra_read_paths: Vec<std::path::PathBuf>,
+    pub extra_write_paths: Vec<std::path::PathBuf>,
+    pub timeout_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -23,6 +26,7 @@ pub struct SandboxOutcome {
     pub exit_code: i32,
     pub landlock_abi: i32,
     pub netns_isolated: bool,
+    pub timed_out: bool,
 }
 
 pub fn is_sensitive_env_key(key: &str) -> bool {
@@ -287,6 +291,16 @@ mod linux_impl {
             push_rule(&mut rules, &canonical_ws, ro_dir, ro_file);
         }
 
+        // Extra allowlisted paths from avom.toml
+        for p in &cfg.extra_read_paths {
+            push_rule(&mut rules, p, ro_dir, ro_file);
+        }
+        if cfg.workspace_writable {
+            for p in &cfg.extra_write_paths {
+                push_rule(&mut rules, p, rw_dir, rw_file);
+            }
+        }
+
         // Private per-run temp dir (state_dir, audit.jsonl, snapshots remain inaccessible!)
         push_rule(&mut rules, &run_tmp, rw_dir, rw_file);
 
@@ -407,17 +421,50 @@ mod linux_impl {
             });
         }
 
-        let status = cmd.status();
+        let mut child = cmd.spawn().map_err(|e| {
+            let _ = fs::remove_dir_all(&run_tmp);
+            e
+        })?;
+
+        let (status, timed_out) = if let Some(secs) = cfg.timeout_secs {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+            loop {
+                match child.try_wait() {
+                    Ok(Some(st)) => break (st, false),
+                    Ok(None) => {
+                        if std::time::Instant::now() >= deadline {
+                            let _ = child.kill();
+                            let st = child.wait()?;
+                            break (st, true);
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(25));
+                    }
+                    Err(e) => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        let _ = fs::remove_dir_all(&run_tmp);
+                        return Err(e);
+                    }
+                }
+            }
+        } else {
+            (child.wait()?, false)
+        };
+
         let _ = fs::remove_dir_all(&run_tmp);
-        let status = status?;
-        let exit_code = status
-            .code()
-            .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1));
+        let exit_code = if timed_out {
+            124
+        } else {
+            status
+                .code()
+                .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1))
+        };
 
         Ok(SandboxOutcome {
             exit_code,
             landlock_abi: abi,
             netns_isolated: isolate_net,
+            timed_out,
         })
     }
 }
