@@ -59,3 +59,4 @@ jobs:
           python curriculum/tools/md_to_docx.py curriculum/modul-03-memori-cgroups-dan-anti-lag.md /tmp/AVOM_Modul_03.docx
           python curriculum/tools/md_to_docx.py curriculum/modul-04-wayland-dan-gui-broker.md /tmp/AVOM_Modul_04.docx
           python curriculum/tools/md_to_docx.py curriculum/modul-05-avom-shell-dan-tema-ai.md /tmp/AVOM_Modul_05.docx
+          python curriculum/tools/md_to_docx.py curriculum/modul-06-boot-kernel-btrfs-dan-immutable-os.md /tmp/AVOM_Modul_06.docx

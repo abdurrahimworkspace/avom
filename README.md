@@ -13,7 +13,7 @@ Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berba
 - [Cetak Biru Teknis AVOM v2.0](docs/AVOM_BLUEPRINT_v2.md)
 - [Roadmap Libur 2 Bulan (4 Sprint)](docs/ROADMAP_2MONTHS.md) — Jira Board: `abdurrahimworkspace.atlassian.net` (`AVOM`)
 - [Roadmap Fase 4: Immutable OS, Kernel Tuning & Bootable ISO](docs/ROADMAP_FASE4.md) — **Sprint 5 Aktif di Jira (`AVOM-61`)**
-- [Kurikulum AVOM Academy (30% Teori / 70% Praktik)](curriculum/README.md) — **Modul 01–05 Tersedia**
+- [Kurikulum AVOM Academy (30% Teori / 70% Praktik)](curriculum/README.md) — **Modul 01–06 Tersedia**
 - [Identitas Visual & Logo Resmi (`Varian A Architectural` × `Astral Violet`)](design/brand/BRAND_IDENTITY.md)
 - [Aturan Rekayasa, Dokumen & Git](docs/ENGINEERING_RULES.md)
 
@@ -28,6 +28,8 @@ Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berba
   - Output Wayland headless terisolasi (stabil di VirtualBox VMSVGA), pipeline capture PNG berbatas FPS + probe PipeWire, *Virtual Input Broker* + *Focus Guard*, dan **Secure Attention Layer (`L3 Hardware-Only Gate`)** yang kebal terhadap klik virtual AI.
 - **`shell/` — AVOM Shell v0.1 (`avom_shell/`):**
   - *ThemeEngine* (`Astral Violet` resmi + warna hex kustom bebas user + WCAG), *LayoutModeController* (**Floating / Tiling / AI Flow**), *Top Bar* & desktop SVG, serta *Prompt-to-Theme Engine* deklaratif anti-injeksi.
+- **`os/` — AVOM OS System Foundation (Fase 4A / `avom_os/`):**
+  - *Immutable Bootc Containerfile* + unit `systemd` ber-hardening ketat (`User=avom-agent`, `ProtectSystem=strict`, `CapabilityBoundingSet=`), profil kernel responsif ala CachyOS (`sysctl`, `zram zstd`, `udev` I/O), skema subvolume & *atomic snapshot* Btrfs terlindung `avom-guard`, dan pipeline **UEFI ISO (`os/iso/`)**.
 
 ## Build & Uji Cepat
 
@@ -49,4 +51,5 @@ AVOM_GUARD_BIN=/tmp/avom-guard python3 proxy/test_mcp.py
 bash tests/sprint2_core_demo.sh /tmp/avom-guard
 bash tests/sprint3_broker_demo.sh /tmp/avom-guard
 bash tests/sprint4_shell_demo.sh /tmp/avom-guard
+bash tests/sprint5_os_demo.sh /tmp/avom-guard
 ```
