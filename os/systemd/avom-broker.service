@@ -1,0 +1,31 @@
+[Unit]
+Description=AVOM Broker v0.1 — Isolated Wayland Display & Virtual Input Broker
+Documentation=https://github.com/abdurrahimworkspace/avom
+After=graphical.target avom-guard-audit.service
+Requires=avom-guard-audit.service
+
+[Service]
+Type=simple
+User=avom-agent
+Group=avom-agent
+Environment=PYTHONPATH=/usr/lib/avom/broker:/usr/lib/avom/shell
+Environment=AVOM_GUARD_BIN=/usr/bin/avom-guard
+ExecStart=/usr/bin/python3 -m avom_broker.cli probe
+Restart=on-failure
+RestartSec=3
+
+# Kernel & filesystem hardening (non-negotiable)
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/run/avom-broker
+
+[Install]
+WantedBy=graphical.target

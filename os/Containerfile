@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+# AVOM OS — Bootable Immutable Containerfile (bootc)
+FROM quay.io/fedora/fedora-bootc:41
+
+LABEL org.opencontainers.image.title="AVOM OS" \
+      org.opencontainers.image.description="Autonomous Intelligence, Governed by Open-Source Independent Security" \
+      org.opencontainers.image.source="https://github.com/abdurrahimworkspace/avom" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      com.avom.brand.crest="continuum-gate-v1" \
+      com.avom.brand.accent="#A78BFA" \
+      com.avom.brand.surface="#0A0B12" \
+      com.avom.rootfs.immutable="true"
+
+# Paket sistem minimal: Python stdlib orchestrator, Btrfs tools, PipeWire, zram, dan Wayland utilities
+RUN dnf -y install \
+        python3 \
+        btrfs-progs \
+        pipewire \
+        zram-generator \
+        wayland-utils && \
+    dnf clean all && \
+    rm -rf /var/cache/dnf
+
+# User sistem non-privilese untuk menjalankan runtime AI & broker (tanpa sudo/wheel)
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin avom-agent
+
+# Pilar 1–3 & Fondasi OS: Guard static musl binary + modul Python (read-only di /usr/lib/avom)
+COPY guard/target/x86_64-unknown-linux-musl/release/avom-guard /usr/bin/avom-guard
+RUN chmod 0755 /usr/bin/avom-guard
+
+COPY proxy/ /usr/lib/avom/proxy/
+COPY core/ /usr/lib/avom/core/
+COPY broker/ /usr/lib/avom/broker/
+COPY shell/ /usr/lib/avom/shell/
+COPY os/avom_os/ /usr/lib/avom/os/avom_os/
+COPY design/brand/ /usr/share/avom/brand/
+
+# Profil kernel tuning & skema subvolume Btrfs immutable
+COPY os/kernel/99-avom-performance.conf /usr/lib/sysctl.d/99-avom-performance.conf
+COPY os/kernel/zram-generator.conf /usr/lib/systemd/zram-generator.conf
+COPY os/kernel/60-avom-io-scheduler.rules /usr/lib/udev/rules.d/60-avom-io-scheduler.rules
+COPY os/storage/btrfs-layout.toml /usr/share/avom/storage/btrfs-layout.toml
+
+# Service units systemd dengan hardening ketat
+COPY os/systemd/avom-core.service /usr/lib/systemd/system/avom-core.service
+COPY os/systemd/avom-broker.service /usr/lib/systemd/system/avom-broker.service
+COPY os/systemd/avom-guard-audit.service /usr/lib/systemd/system/avom-guard-audit.service
+
+# Direktori state runtime terisolasi; snapshot & guard-state tetap dikunci dari agen AI
+RUN mkdir -p /var/lib/avom/core /var/lib/avom/audit /var/lib/avom/guard-state /.avom-snapshots /run/avom-broker && \
+    chown 0750 /var/lib/avom/guard-state /.avom-snapshots && \
+    chown avom-agent:avom-agent /var/lib/avom/core /run/avom-broker
+
+RUN systemctl enable avom-core.service avom-broker.service avom-guard-audit.service
