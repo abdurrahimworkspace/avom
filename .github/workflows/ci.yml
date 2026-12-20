@@ -37,6 +37,7 @@ jobs:
           bash tests/sprint4_shell_demo.sh guard/target/x86_64-unknown-linux-musl/release/avom-guard
           bash tests/sprint5_os_demo.sh guard/target/x86_64-unknown-linux-musl/release/avom-guard
           bash tests/sprint6_compat_redteam_demo.sh guard/target/x86_64-unknown-linux-musl/release/avom-guard
+          bash tests/sprint7_release_demo.sh
 
   curriculum-docx-audit:
     runs-on: ubuntu-latest
