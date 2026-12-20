@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" fill="none">
+  <!-- Concept 04 Lockup: Sovereign Rings -->
+  <g transform="translate(48, 36) scale(0.328125)">
+    <path d="M196 424 H148 L88 364 V148 L148 88 H364 L424 148 V364 L364 424 H316" stroke="#F5F5F3" stroke-width="34" stroke-linecap="butt" stroke-linejoin="miter" fill="none" />
+    <path d="M224 192 H288 L320 224 V288 L288 320 H224 L192 288 V224 Z" fill="#D4AF6A" />
+    <rect x="224" y="407" width="64" height="34" fill="#D4AF6A" />
+  </g>
+  <line x1="256" y1="68" x2="256" y2="172" stroke="#F5F5F3" stroke-opacity="0.22" stroke-width="2" />
+  <text
+    x="308"
+    y="130"
+    fill="#F5F5F3"
+    font-family="'Space Grotesk', 'Inter', 'Segoe UI', system-ui, sans-serif"
+    font-size="68"
+    font-weight="700"
+    letter-spacing="26"
+  >AVOM</text>
+  <text
+    x="312"
+    y="166"
+    fill="#8E95A2"
+    font-family="'Inter', 'Segoe UI', system-ui, sans-serif"
+    font-size="14"
+    font-weight="500"
+    letter-spacing="8"
+  >AUTONOMOUS OPERATING SYSTEM</text>
+</svg>

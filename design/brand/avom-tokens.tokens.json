@@ -1,0 +1,36 @@
+{
+  "surface": {
+    "obsidian": { "$type": "color", "$value": "#090A0C", "$description": "Primary Obsidian Void matte dark surface" },
+    "graphite": { "$type": "color", "$value": "#121418", "$description": "Elevated panel & dock Graphite Glass surface" },
+    "alabaster": { "$type": "color", "$value": "#F5F5F3", "$description": "Light mode Alabaster surface" },
+    "midnight-slate": { "$type": "color", "$value": "#0B1012", "$description": "Sovereign Emerald dark surface variant" },
+    "deep-carbon": { "$type": "color", "$value": "#0E0C0B", "$description": "Bronze Copper dark surface variant" },
+    "abyssal-indigo": { "$type": "color", "$value": "#0A0B12", "$description": "Astral Violet dark surface variant" }
+  },
+  "border": {
+    "titanium": { "$type": "color", "$value": "#242830", "$description": "1px Titanium Hairline border" }
+  },
+  "text": {
+    "primary": { "$type": "color", "$value": "#F5F5F3", "$description": "Primary Alabaster foreground text" },
+    "muted": { "$type": "color", "$value": "#8E95A2", "$description": "Secondary Platinum Gray metadata text" },
+    "ink": { "$type": "color", "$value": "#090A0C", "$description": "Dark Obsidian ink on light/accent surfaces" }
+  },
+  "accent": {
+    "champagne-titanium": { "$type": "color", "$value": "#D4AF6A", "$description": "Default signature luxury gold-titanium accent" },
+    "glacier-frost": { "$type": "color", "$value": "#7DD3FC", "$description": "Clean high-tech Wayland ice blue accent" },
+    "pure-monolith": { "$type": "color", "$value": "#F5F5F3", "$description": "Ultra-minimalist pure monochrome accent" },
+    "sovereign-emerald": { "$type": "color", "$value": "#34D399", "$description": "Kernel & Guard green sovereign accent" },
+    "bronze-copper": { "$type": "color", "$value": "#D98A5C", "$description": "Warm industrial anodized copper accent" },
+    "astral-violet": { "$type": "color", "$value": "#A78BFA", "$description": "Modern autonomous neural muted violet accent" }
+  },
+  "guard": {
+    "safe": { "$type": "color", "$value": "#34D399", "$description": "AVOM Guard L0-L2 Clean verified state" },
+    "attention": { "$type": "color", "$value": "#F59E0B", "$description": "AVOM Guard L3 Hardware-Only / Secret warning" },
+    "deny": { "$type": "color", "$value": "#EF4444", "$description": "AVOM Guard L4 / Taint / Prompt Injection denied" }
+  },
+  "typography": {
+    "display": { "$type": "fontFamily", "$value": "Space Grotesk", "$description": "Tracked geometric display & wordmark" },
+    "ui": { "$type": "fontFamily", "$value": "Inter", "$description": "AVOM Shell system UI sans" },
+    "mono": { "$type": "fontFamily", "$value": "JetBrains Mono", "$description": "Audit logs, telemetry, & CLI monospace" }
+  }
+}
