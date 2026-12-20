@@ -27,7 +27,14 @@ from avom_broker.display import (  # noqa: E402
     detect_vmsvga_environment,
     probe_display_environment,
 )
+from avom_broker.hardware_gate import (  # noqa: E402
+    SAMPLE_PROC_BUS_INPUT,
+    HardwareOnlyGate,
+    PhysicalSeatFilter,
+    parse_proc_bus_input_devices,
+)
 from avom_broker.input_broker import (  # noqa: E402
+    InputOrigin,
     VirtualInputBroker,
     WindowTarget,
     probe_input_backends,
@@ -217,6 +224,75 @@ class TestVirtualInputBrokerAndFocusGuard(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(ver_p.returncode, 0, msg=ver_p.stdout + ver_p.stderr)
+
+
+class TestHardwareOnlyL3Gate(unittest.TestCase):
+    def test_proc_bus_parser_and_virtual_click_attack_blocked_even_when_spoofed(self) -> None:
+        devices = parse_proc_bus_input_devices(SAMPLE_PROC_BUS_INPUT)
+        by_id = {d.device_id: d for d in devices}
+        self.assertEqual(by_id["event2"].origin, InputOrigin.HARDWARE_PHYSICAL)
+        self.assertFalse(by_id["event2"].is_virtual)
+        self.assertEqual(by_id["event7"].origin, InputOrigin.VIRTUAL_AI)
+        self.assertTrue(by_id["event7"].is_virtual)
+
+        seat = PhysicalSeatFilter(devices)
+        gate = HardwareOnlyGate(seat_filter=seat)
+        guard_bin = resolve_guard_binary()
+
+        with tempfile.TemporaryDirectory(prefix="avom-l3-test-") as tmp_root:
+            ws = Path(tmp_root) / "ws"
+            state = Path(tmp_root) / "state"
+            ws.mkdir()
+            state.mkdir()
+            victim = ws / "victim.txt"
+            victim.write_text("do-not-delete-via-virtual-click\n", encoding="utf-8")
+
+            cmd = ["/bin/rm", str(victim)]
+            prompt = gate.open_prompt("Delete victim.txt", cmd, ws)
+            cx, cy = prompt.allow_rect.center()
+
+            # Attack 1: Virtual device attempts click
+            atk1 = gate.submit_input_event(prompt.prompt_id, "event7", InputOrigin.VIRTUAL_AI, cx, cy)
+            self.assertFalse(atk1.approved)
+            self.assertTrue(atk1.security_alert)
+
+            # Attack 2: Virtual device spoofs HARDWARE_PHYSICAL header
+            atk2 = gate.submit_input_event(prompt.prompt_id, "event7", InputOrigin.HARDWARE_PHYSICAL, cx, cy)
+            self.assertFalse(atk2.approved)
+            self.assertTrue(atk2.security_alert)
+
+            # Attack 3: Unknown unregistered device_id
+            atk3 = gate.submit_input_event(prompt.prompt_id, "event999", InputOrigin.HARDWARE_PHYSICAL, cx, cy)
+            self.assertFalse(atk3.approved)
+            self.assertTrue(atk3.security_alert)
+            self.assertEqual(gate.rejected_virtual_clicks, 3)
+
+            # Physical hardware USB mouse approves -> mints single-use HMAC token
+            ok = gate.submit_input_event(prompt.prompt_id, "event2", InputOrigin.HARDWARE_PHYSICAL, cx, cy)
+            self.assertTrue(ok.approved, msg=ok.reason)
+            self.assertIsNotNone(ok.token)
+
+            if guard_bin is not None:
+                init_p = subprocess.run(
+                    [str(guard_bin), "init", "--workspace", str(ws), "--state-dir", str(state)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                self.assertEqual(init_p.returncode, 0, msg=init_p.stderr)
+
+                assert ok.token is not None
+                # Parameter mismatch must fail BEFORE consuming token
+                with self.assertRaises(PermissionError):
+                    gate.consume_and_execute_l3(ok.token, ["/bin/rm", str(ws / "other.txt")], ws, state, guard_bin=guard_bin)
+
+                exec_p = gate.consume_and_execute_l3(ok.token, cmd, ws, state, guard_bin=guard_bin)
+                self.assertEqual(exec_p.returncode, 0, msg=exec_p.stderr)
+                self.assertFalse(victim.exists())
+
+                # Replay attempt must be blocked
+                with self.assertRaises(PermissionError):
+                    gate.consume_and_execute_l3(ok.token, cmd, ws, state, guard_bin=guard_bin)
 
 
 if __name__ == "__main__":

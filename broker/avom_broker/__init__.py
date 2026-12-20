@@ -1,19 +1,73 @@
 """AVOM Display & Input Broker v0.1 package."""
 
+from .capture import (
+    CaptureCapabilities,
+    CapturedFrame,
+    CaptureInactiveError,
+    RateLimitedFrameReader,
+    encode_rgb_to_png,
+    probe_capture_capabilities,
+)
 from .display import (
     DisplayCapabilities,
     SurfaceWindow,
     VirtualDisplaySession,
     VirtualSurface,
     WaylandShimServer,
+    detect_vmsvga_environment,
     probe_display_environment,
+)
+from .hardware_gate import (
+    SAMPLE_PROC_BUS_INPUT,
+    GateDecision,
+    HardwareOnlyGate,
+    L3ApprovalToken,
+    L3Prompt,
+    PhysicalSeatFilter,
+    Rect,
+    parse_proc_bus_input_devices,
+)
+from .input_broker import (
+    FocusGuard,
+    FocusGuardViolation,
+    InputDeviceDescriptor,
+    InputDispatchResult,
+    InputOrigin,
+    VirtualInputBroker,
+    WindowTarget,
+    probe_input_backends,
+    resolve_guard_binary,
 )
 
 __all__ = [
+    "CaptureCapabilities",
+    "CapturedFrame",
+    "CaptureInactiveError",
     "DisplayCapabilities",
+    "FocusGuard",
+    "FocusGuardViolation",
+    "GateDecision",
+    "HardwareOnlyGate",
+    "InputDeviceDescriptor",
+    "InputDispatchResult",
+    "InputOrigin",
+    "L3ApprovalToken",
+    "L3Prompt",
+    "PhysicalSeatFilter",
+    "RateLimitedFrameReader",
+    "Rect",
+    "SAMPLE_PROC_BUS_INPUT",
     "SurfaceWindow",
     "VirtualDisplaySession",
+    "VirtualInputBroker",
     "VirtualSurface",
     "WaylandShimServer",
+    "WindowTarget",
+    "detect_vmsvga_environment",
+    "encode_rgb_to_png",
+    "parse_proc_bus_input_devices",
+    "probe_capture_capabilities",
     "probe_display_environment",
+    "probe_input_backends",
+    "resolve_guard_binary",
 ]
