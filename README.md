@@ -12,7 +12,8 @@ Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berba
 ## Dokumen & Identitas Utama
 - [Cetak Biru Teknis AVOM v2.0](docs/AVOM_BLUEPRINT_v2.md)
 - [Roadmap Libur 2 Bulan (4 Sprint)](docs/ROADMAP_2MONTHS.md) — Jira Board: `abdurrahimworkspace.atlassian.net` (`AVOM`)
-- [Roadmap Fase 4: Immutable OS, Kernel Tuning, Compat & Red-Team](docs/ROADMAP_FASE4.md) — **Fase 4 Selesai 100% (`AVOM-61` & `AVOM-62` Done) · Lanjut Fase 5**
+- [Roadmap Fase 4: Immutable OS, Kernel Tuning, Compat & Red-Team](docs/ROADMAP_FASE4.md) — **Fase 4 Selesai 100% (`AVOM-61` & `AVOM-62` Done)**
+- [Roadmap Fase 5: OTA Atomic Update, Code Signing, Secure Boot & Komersialisasi](docs/ROADMAP_FASE5.md) — **Fase 5 Selesai 100% (`AVOM-97` Done · 7/7 Sprint & 8/8 Modul Selesai!)**
 - [Kurikulum AVOM Academy (30% Teori / 70% Praktik)](curriculum/README.md) — **Modul 01–08 Lengkap Tersedia**
 - [Identitas Visual & Logo Resmi (`Varian A Architectural` × `Astral Violet`)](design/brand/BRAND_IDENTITY.md)
 - [Aturan Rekayasa, Dokumen & Git](docs/ENGINEERING_RULES.md)
