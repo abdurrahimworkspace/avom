@@ -25,9 +25,12 @@ Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap mod
 ---
 
 ## Cara Belajar Setiap Modul
-1. **Baca Bagian Teori (30%):** Pahami arsitektur, batas keamanan, dan cara kerja kernel yang dipakai.
-2. **Kerjakan Semua Lab (70%):** Jalankan setiap perintah di WSL2 Ubuntu atau VM Ubuntu, bedah file sumber yang ditunjuk, lalu selesaikan tantangan modifikasi kode.
-3. **Wajib Lolos Kriteria Kelulusan:** Jangan melompat ke modul berikutnya sebelum seluruh checklist di akhir modul terbukti berjalan di terminal.
+1. **Siapkan Dua Terminal Berdampingan:**
+   - **Terminal 1 · PowerShell (Windows):** Khusus perintah Rust (`cargo test`, `cargo build`), Git (`commit`/`push`), dan ekspor dokumen `.docx` (`C:\Users\abdurrahim\.gemini\antigravity\scratch\avom`). Toolchain `cargo` terpasang di Windows, **bukan** di WSL2.
+   - **Terminal 2 · WSL2 Ubuntu:** Khusus menjalankan binary Linux `avom-guard`, uji batas kernel (`Landlock`, `NetNS`, `rlimit`), MCP proxy, dan `avom_core` (`/mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom`).
+2. **Baca Bagian Teori (30%):** Pahami arsitektur, batas keamanan, dan cara kerja kernel yang dipakai.
+3. **Kerjakan Semua Lab (70%):** Setiap lab di Modul 01–03 sekarang mencantumkan **Tujuan Praktikum**, **Terminal & Folder Kerja**, **Langkah Kerja**, **Output yang Harus Muncul**, dan **Troubleshooting Cepat**. Jangan pindah langkah sebelum output yang kamu lihat cocok.
+4. **Wajib Lolos Kriteria Kelulusan:** Jangan melompat ke modul berikutnya sebelum seluruh checklist di akhir modul terbukti berjalan di terminal.
 
 ## Dokumen Saat Ini
 - [Modul 01: Syscall, Kernel Security Boundary, & Sandbox Rust](modul-01-syscall-dan-kernel-sandbox.md)

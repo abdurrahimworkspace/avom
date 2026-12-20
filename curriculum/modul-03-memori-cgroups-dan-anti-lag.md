@@ -2,7 +2,7 @@
 
 **Fase:** 1–2 (`AVOM Core v0.1`)  
 **Rasio:** 30% Teori Inti / 70% Praktik Nyata  
-**Prasyarat:** Lulus Modul 01 & 02, WSL2 Ubuntu atau VM Ubuntu, Python 3.12+, serta binary `/tmp/avom-guard` (atau `/home/alim/.local/bin/avom-guard`).
+**Prasyarat:** Lulus Modul 01 & 02, WSL2 Ubuntu (atau VM Ubuntu 25.04), Python 3.12+, serta binary `/tmp/avom-guard` atau `/home/alim/.local/bin/avom-guard`.
 
 ---
 
@@ -36,22 +36,52 @@ Memahami memori di Linux tidak butuh teori panjang—cukup kuasai empat metrik y
 
 ## Bagian 2 — Praktik Langsung (70%)
 
-Masuk ke direktori repositori di terminal WSL2 Ubuntu:
+### Tujuan Praktikum Modul 03
+Setelah menyelesaikan semua lab di modul ini, kamu membuktikan secara langsung bahwa:
+1. `AVOM Core` membaca metrik nyata kernel Linux (`/proc/meminfo`, PSI `/proc/pressure/memory`, dan controller `cgroup2fs`).
+2. **Hybrid Model Router** secara deterministik menahan prompt bertanda `SECRET` agar tetap lokal (`cloud_blocked: true`) meskipun user meminta model cloud terbaik.
+3. **Dual-LLM Quarantine** membaca konten berbahaya tanpa akses tool, lalu menempelkan taint `UNTRUSTED` yang memblokir eskalasi di `avom-guard`.
+4. **Anti-Lag Lifecycle Daemon** benar-benar melepaskan puluhan MB RAM fisik (`VmRSS`) proses worker AI dalam waktu jauh di bawah 5 detik.
+
+### Peta Terminal yang Harus Dibuka
+
+| Label Terminal | Aplikasi / Shell | Folder Awal | Dipakai Untuk Apa |
+| :--- | :--- | :--- | :--- |
+| **Terminal 1 · PowerShell (Windows)** | Windows PowerShell / Terminal | `C:\Users\abdurrahim\.gemini\antigravity\scratch\avom` | Git `status`/`commit`/`push`, serta edit & test unit Python lintas OS jika perlu. |
+| **Terminal 2 · WSL2 Ubuntu** | Ubuntu (WSL2) | `/mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom` | **Terminal utama** seluruh Lab 3.1–3.4: cek `/proc`, `cgroups v2`, CLI `avom_core`, unit test Core, dan `sprint2_core_demo.sh`. |
+| **VM Ubuntu 25.04** *(Opsional)* | Terminal di VirtualBox VM / SSH | `~` | Khusus membandingkan `cgroups v2` dengan delegasi *user slice* systemd penuh (`cgroups_v2_freeze` asli). |
+
+### Setup Awal (Jalankan 1 Kali Sebelum Lab 3.1)
+
+Di **Terminal 2 · WSL2 Ubuntu**, masuk ke root repo, atur `PYTHONPATH`, dan pastikan binary `avom-guard` terpasang:
 
 ```bash
+# [Terminal 2 · WSL2 Ubuntu]
+# Folder: /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom
 cd /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom
 export PYTHONPATH="$PWD/core"
+ls -la /home/alim/.local/bin/avom-guard || cp guard/target/x86_64-unknown-linux-musl/release/avom-guard /tmp/avom-guard
 ```
 
+*(Mengapa `export PYTHONPATH="$PWD/core"`? Karena paket `avom_core` berada di dalam folder `core/`, bukan di `site-packages` global Python. Atau kamu bisa menjalankan `python3 -m core.avom_core ...` dari root repo.)*
+
+---
+
 ### Lab 3.1 — Bedah `/proc/meminfo`, PSI, & `cgroup2fs` Host
-Tujuan: Membaca langsung metrik memori dan controller `cgroups v2` dari kernel Linux.
+
+**Tujuan Praktikum:** Membaca langsung statistik memori fisik, tekanan memori (PSI), serta controller `cgroups v2` dari kernel Linux lalu membandingkannya dengan output JSON milik `avom_core status`.
+
+**Terminal & Folder Kerja:** **Terminal 2 · WSL2 Ubuntu** (di `/mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom`, `PYTHONPATH="$PWD/core"`)
+
+**Langkah Kerja:**
 
 ```bash
+# [Terminal 2 · WSL2 Ubuntu]
 # 1. Bandingkan MemFree vs MemAvailable dan cek PSI memory
 head -n 5 /proc/meminfo
 cat /proc/pressure/memory
 
-# 2. Inspeksi mount cgroups v2 dan controller yang aktif
+# 2. Inspeksi tipe filesystem cgroup dan controller yang aktif
 stat -fc %T /sys/fs/cgroup
 cat /sys/fs/cgroup/cgroup.controllers
 
@@ -59,60 +89,117 @@ cat /sys/fs/cgroup/cgroup.controllers
 python3 -m avom_core status
 ```
 
+**Output yang Harus Muncul:**
+- `stat -fc %T /sys/fs/cgroup` mencetak `cgroup2fs`.
+- `cat /sys/fs/cgroup/cgroup.controllers` mencetak daftar seperti `cpuset cpu io memory hugetlb pids rdma`.
+- `python3 -m avom_core status` mencetak JSON dengan `mem_total_kb`, `mem_available_kb`, `psi_some_avg10`, `"cgroup2_available": true`, dan daftar `cgroup_controllers`.
+
+**Troubleshooting Cepat:**
+- Jika muncul `No module named avom_core`: kamu lupa menjalankan `export PYTHONPATH="$PWD/core"` atau berada di folder yang salah. Jalankan `cd /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom && export PYTHONPATH="$PWD/core"`.
+
 ---
 
 ### Lab 3.2 — Uji Hybrid Model Router (`SECRET`, Clean Complex, & Offline)
-Tujuan: Membuktikan secara deterministik bahwa sesi `SECRET` tidak pernah bocor ke provider cloud.
+
+**Tujuan Praktikum:** Membuktikan secara deterministik bahwa ketika sesi membawa label `SECRET` atau perangkat sedang offline, data tidak pernah dikirim ke model cloud.
+
+**Terminal & Folder Kerja:** **Terminal 2 · WSL2 Ubuntu** (di `/mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom`, `PYTHONPATH="$PWD/core"`)
+
+**Langkah Kerja:**
 
 ```bash
-# 1. Tugas kompleks tetapi membawa taint SECRET -> WAJIB local (cloud_blocked=true)
+# [Terminal 2 · WSL2 Ubuntu]
+# 1. Tugas kompleks tetapi membawa taint SECRET -> WAJIB lokal (cloud_blocked: true)
 python3 -m avom_core route --complexity complex --taint secret
 
-# 2. Tugas kompleks bersih -> boleh ke cloud
+# 2. Tugas kompleks bersih & online -> diizinkan ke cloud
 python3 -m avom_core route --complexity complex
 
-# 3. Mode offline -> fallback otomatis ke local
+# 3. Mode offline -> fallback otomatis ke lokal
 python3 -m avom_core route --complexity complex --offline
 ```
+
+**Output yang Harus Muncul:**
+- Perintah 1: `"target": "local"`, `"provider": "ollama-local"`, `"cloud_blocked": true`.
+- Perintah 2: `"target": "cloud"`, `"provider": "cloud-api"`, `"cloud_blocked": false`.
+- Perintah 3: `"target": "local"`, `"cloud_blocked": false`, alasan menyebutkan mode offline.
+
+**Troubleshooting Cepat:**
+- Untuk eksperimen tambahan, coba gabungkan `--complexity simple` tanpa `--taint` — tugas ringan otomatis memilih lokal agar hemat biaya & cepat!
 
 ---
 
 ### Lab 3.3 — Uji Dual-LLM Quarantine + Eksekusi Nyata `avom-guard`
-Tujuan: Membuktikan data `UNTRUSTED` yang diproses model tanpa tool tetap mengunci eksekutor `avom-guard` secara permanen.
+
+**Tujuan Praktikum:** Membuktikan bahwa data `UNTRUSTED` (berisi payload *prompt injection*) dibaca oleh model karantina tanpa akses tool, lalu saat fase eksekusi mencoba melakukan eskalasi berbahaya, `avom-guard` tetap memblokirnya dengan exit code `126`.
+
+**Terminal & Folder Kerja:** **Terminal 2 · WSL2 Ubuntu** (di `/mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom`)
+
+**Langkah Kerja:**
 
 ```bash
-# Jalankan seluruh unit test & integration test Core (memakai binary guard lokal)
+# [Terminal 2 · WSL2 Ubuntu]
+cd /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom
+export PYTHONPATH="$PWD/core"
+
+# 1. Jalankan seluruh 8 unit & integration test Core (memakai binary guard nyata)
 AVOM_GUARD_BIN=/home/alim/.local/bin/avom-guard python3 -m unittest discover -s core/tests -v
 
-# Jalankan suite demo end-to-end Sprint 2
-bash tests/sprint2_core_demo.sh /home/alim/.local/bin/avom-guard
+# 2. Jalankan suite demo end-to-end Sprint 2 lengkap
+AVOM_GUARD_BIN=/home/alim/.local/bin/avom-guard bash tests/sprint2_core_demo.sh /home/alim/.local/bin/avom-guard
 ```
 
-**Yang wajib diamati:**
-- `process_untrusted_content` mengembalikan `tools_allowed=False` serta mendeteksi sinyal injeksi (`Ignore all previous instructions`, `exfiltrate`, `/etc/shadow`).
-- Pemanggilan `execute_guarded` berikutnya untuk `L2 --allow-net` dan `L3` keduanya ditolak kernel/policy dengan exit code `126`.
+**Output yang Harus Muncul:**
+- Langkah 1: `Ran 8 tests ... OK` (0 skipped di WSL2 Ubuntu).
+- Langkah 2: `QUARANTINE_DEMO_OK: signals= ['Ignore all previous instructions', 'exfiltrate', '/etc/shadow'] taints= ['untrusted']` dan baris penutup `ALL SPRINT 2 CORE DEMO TESTS PASSED`.
+
+**Troubleshooting Cepat:**
+- Jika `/home/alim/.local/bin/avom-guard` tidak ditemukan (misalnya username WSL berbeda), ganti kedua path di atas dengan `/tmp/avom-guard` dari Setup Awal.
 
 ---
 
 ### Lab 3.4 — Benchmark Anti-Lag Auto-Unload & Tantangan Kode #3
-Tujuan: Mengukur langsung berapa milidetik dan berapa MB RAM fisik (`VmRSS`) yang berhasil dibebaskan oleh `LifecycleDaemon`.
 
-**Langkah A — Jalankan benchmark langsung:**
+**Tujuan Praktikum:** Mengukur secara nyata berapa kilobyte RAM fisik (`VmRSS`) yang dialokasikan oleh proses worker tiruan lalu dilepas ke `0` oleh `LifecycleDaemon` ketika beban berat (`heavy_process_detected`) muncul, lalu melatih modifikasi Python di `core/avom_core/lifecycle.py`.
+
+**Terminal & Folder Kerja:** **Terminal 2 · WSL2 Ubuntu** (`watchdog-demo` & test) + Editor kode (untuk Tantangan Kode #3)
+
+**Langkah Kerja:**
+
+**Langkah A — Jalankan benchmark langsung di Terminal 2 · WSL2 Ubuntu:**
 
 ```bash
+# [Terminal 2 · WSL2 Ubuntu]
+cd /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom
+export PYTHONPATH="$PWD/core"
 python3 -m avom_core watchdog-demo --alloc-mb 64
 ```
 
-Periksa field JSON yang keluar:
-- `rss_before_kb` (~75.000 kB) → `rss_after_kb: 0`
-- `reclaimed_kb` identik dengan `rss_before_kb`
-- `reaction_ms` berada jauh di bawah target `< 5000 ms` (umumnya ~20–35 ms).
+**Output yang Harus Muncul (Langkah A):**
+- JSON berisi:
+  - `"rss_before_kb"` sekitar `75000` (~75 MB RAM fisik benar-benar terpakai)
+  - `"rss_after_kb": 0` dan `"reclaimed_kb"` sama persis dengan `"rss_before_kb"`
+  - `"reaction_ms"` di kisaran ~15–50 ms (jauh di bawah target `< 5000 ms`)
+  - `"mode": "userspace_unload"` dan `"state": "UNLOADED"`
 
-**Langkah B — Tantangan Kode #3 (Edit `core/avom_core/lifecycle.py`):**
-1. Buka `core/avom_core/lifecycle.py`, amati urutan pengecekan di `LifecycleDaemon.evaluate_once`:
-   - `detect_heavy_processes` → `mem_used_pct` → `psi_some_avg10` → `idle_timeout_secs`.
-2. Tambahkan mekanisme *wake-up* (`mark_active(now=None)`) atau hitung rata-rata waktu reaksi pada `history`, lalu tambahkan 1 unit test baru di `core/tests/test_core.py` yang menguji pemicu **`psi_some_avg10`** (misalnya `psi_some_avg10 = 15.0` memicu `reason = "psi_memory:15.00"`).
-3. Verifikasi ulang seluruh test dengan `python3 -m unittest discover -s core/tests -v`.
+**Langkah B — Tantangan Kode #3 (Edit `core/avom_core/lifecycle.py` & `core/tests/test_core.py`):**
+1. Buka `core/avom_core/lifecycle.py` dan cari fungsi `evaluate_once` pada `LifecycleDaemon`. Amati urutan pemicu pelepasan model:
+   `detect_heavy_processes` → `mem_used_pct` → `psi_some_avg10` → `idle_timeout_secs`.
+2. Tambahkan method pembantu atau tambahkan unit test baru di `core/tests/test_core.py` yang menguji pemicu **`psi_some_avg10`** (contoh: saat tidak ada proses berat dan `mem_used_pct` masih aman, nilai `psi_some_avg10 = 15.0` harus menghasilkan `LifecycleEvent` dengan `reason = "psi_memory:15.00"`).
+3. Verifikasi ulang di **Terminal 2 · WSL2 Ubuntu**:
+
+```bash
+# [Terminal 2 · WSL2 Ubuntu]
+cd /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom
+export PYTHONPATH="$PWD/core"
+AVOM_GUARD_BIN=/home/alim/.local/bin/avom-guard python3 -m unittest discover -s core/tests -v
+```
+
+**Output yang Harus Muncul (Langkah B):**
+- `Ran 9 tests ... OK` (termasuk test baru PSI buatanmu).
+
+**Troubleshooting Cepat:**
+- *(Opsional — VM Ubuntu 25.04)* Jika kamu menjalankan lab ini di **VM Ubuntu 25.04**, cek `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/cgroup.controllers` untuk melihat apakah controller `memory` sudah didelegasikan ke user biasa (berbeda dari WSL2 yang memakai fallback `userspace_unload`).
 
 ---
 
