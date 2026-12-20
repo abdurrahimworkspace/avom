@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
-  <!-- Official Mark · Varian C: Micro-Icon Optical Tier (16px-24px Wayland Tray & Favicon) -->
+  <!-- Official Mark · Varian C: Micro-Icon Optical Tier (16px-24px Wayland Tray + Astral Violet) -->
   <path d="M96 224 L256 64 L416 224 H368 L256 112 L144 224 Z" fill="#F5F5F3" />
   <path d="M96 288 H144 L256 400 L368 288 H416 L256 448 Z" fill="#F5F5F3" />
-  <line x1="158" y1="256" x2="354" y2="256" stroke="#D4AF6A" stroke-width="12" stroke-linecap="round" />
-  <g transform="translate(256 256)" fill="#D4AF6A">
+  <line x1="158" y1="256" x2="354" y2="256" stroke="#A78BFA" stroke-width="12" stroke-linecap="round" />
+  <g transform="translate(256 256)" fill="#A78BFA">
     <path d="M0 -42 L9 -14 L0 0 L-9 -14 Z" />
     <path d="M0 -42 L9 -14 L0 0 L-9 -14 Z" transform="rotate(60)" />
     <path d="M0 -42 L9 -14 L0 0 L-9 -14 Z" transform="rotate(120)" />

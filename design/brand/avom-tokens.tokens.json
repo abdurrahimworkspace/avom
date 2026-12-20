@@ -1,11 +1,18 @@
 {
+  "$metadata": {
+    "officialLogo": "Continuum Gate — Sovereign Crest Edition (Varian A · Architectural Refined)",
+    "defaultSurface": "abyssal-indigo",
+    "defaultAccent": "astral-violet",
+    "userCustomizable": true,
+    "customThemePolicy": "User may pick any custom background, foreground, or accent hex color via AVOM Shell customizer; Astral Violet (#A78BFA) on Abyssal Indigo (#0A0B12) is the factory OS branding default."
+  },
   "surface": {
-    "obsidian": { "$type": "color", "$value": "#090A0C", "$description": "Primary Obsidian Void matte dark surface" },
+    "abyssal-indigo": { "$type": "color", "$value": "#0A0B12", "$description": "Default official OS surface for Astral Violet branding" },
+    "obsidian": { "$type": "color", "$value": "#090A0C", "$description": "Primary Obsidian Void matte dark surface preset" },
     "graphite": { "$type": "color", "$value": "#121418", "$description": "Elevated panel & dock Graphite Glass surface" },
     "alabaster": { "$type": "color", "$value": "#F5F5F3", "$description": "Light mode Alabaster surface" },
     "midnight-slate": { "$type": "color", "$value": "#0B1012", "$description": "Sovereign Emerald dark surface variant" },
-    "deep-carbon": { "$type": "color", "$value": "#0E0C0B", "$description": "Bronze Copper dark surface variant" },
-    "abyssal-indigo": { "$type": "color", "$value": "#0A0B12", "$description": "Astral Violet dark surface variant" }
+    "deep-carbon": { "$type": "color", "$value": "#0E0C0B", "$description": "Bronze Copper dark surface variant" }
   },
   "border": {
     "titanium": { "$type": "color", "$value": "#242830", "$description": "1px Titanium Hairline border" }
@@ -16,12 +23,12 @@
     "ink": { "$type": "color", "$value": "#090A0C", "$description": "Dark Obsidian ink on light/accent surfaces" }
   },
   "accent": {
-    "champagne-titanium": { "$type": "color", "$value": "#D4AF6A", "$description": "Default signature luxury gold-titanium accent" },
-    "glacier-frost": { "$type": "color", "$value": "#7DD3FC", "$description": "Clean high-tech Wayland ice blue accent" },
-    "pure-monolith": { "$type": "color", "$value": "#F5F5F3", "$description": "Ultra-minimalist pure monochrome accent" },
-    "sovereign-emerald": { "$type": "color", "$value": "#34D399", "$description": "Kernel & Guard green sovereign accent" },
-    "bronze-copper": { "$type": "color", "$value": "#D98A5C", "$description": "Warm industrial anodized copper accent" },
-    "astral-violet": { "$type": "color", "$value": "#A78BFA", "$description": "Modern autonomous neural muted violet accent" }
+    "astral-violet": { "$type": "color", "$value": "#A78BFA", "$description": "Official OS branding default signature accent" },
+    "champagne-titanium": { "$type": "color", "$value": "#D4AF6A", "$description": "Luxury gold-titanium preset" },
+    "glacier-frost": { "$type": "color", "$value": "#7DD3FC", "$description": "Clean high-tech Wayland ice blue preset" },
+    "pure-monolith": { "$type": "color", "$value": "#F5F5F3", "$description": "Ultra-minimalist pure monochrome preset" },
+    "sovereign-emerald": { "$type": "color", "$value": "#34D399", "$description": "Kernel & Guard green sovereign preset" },
+    "bronze-copper": { "$type": "color", "$value": "#D98A5C", "$description": "Warm industrial anodized copper preset" }
   },
   "guard": {
     "safe": { "$type": "color", "$value": "#34D399", "$description": "AVOM Guard L0-L2 Clean verified state" },

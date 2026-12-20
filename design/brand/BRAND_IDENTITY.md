@@ -3,8 +3,9 @@
 > *Simple, quiet, sovereign, auditable.*  
 > Berakar dari **aevom** (Latin Kuno untuk *aevum*: era baru, waktu tanpa putus, dan daya hidup/*vital force*).
 
-**Logo Resmi Terkunci:** **`02. Continuum Gate — Sovereign Crest Edition`**  
-**Palet Utama:** **`Obsidian Dark (#090A0C)`** + **`Champagne Titanium (#D4AF6A)`**
+**Logo Resmi Terkunci:** **`02. Continuum Gate — Sovereign Crest Edition (Varian A · Architectural Refined)`**  
+**Palet Branding Default OS:** **`Astral Violet (#A78BFA)`** di atas **`Abyssal Indigo (#0A0B12)` / Obsidian**  
+**Kebijakan Kustomisasi Pengguna (*User Theme Freedom*):** Di dalam **AVOM OS**, pengguna bebas memilih warna logo, aksen, latar, maupun tema penuh secara kustom (*any custom color*). **`Astral Violet`** adalah identitas bawaan resmi OS (*out-of-the-box*), sedangkan **Varian C (Micro)** otomatis dipakai untuk ikon `16px–24px` taskbar Wayland.
 
 ---
 
@@ -47,12 +48,13 @@ Token lengkap tersedia di [avom-tokens.tokens.json](avom-tokens.tokens.json) (fo
 
 | # | Nama Palet | Latar (*Surface*) | Aksen (*Accent*) | Nuansa & Kecocokan |
 | :--- | :--- | :--- | :--- | :--- |
-| **1** | **Obsidian × Champagne Titanium ★** | `#090A0C` | `#D4AF6A` | Default terpilih — mewah tenang, hangat, berwibawa |
-| **2** | **Obsidian × Glacier Frost** | `#090A0C` | `#7DD3FC` | Tajam, presisi, bernuansa Wayland modern |
-| **3** | **Obsidian × Pure Monolith** | `#090A0C` | `#F5F5F3` | Monokrom murni ala Dieter Rams / Nothing OS |
-| **4** | **Midnight Slate × Sovereign Emerald** | `#0B1012` | `#34D399` | Nuansa keamanan *verified* (`AVOM Guard`) |
-| **5** | **Deep Carbon × Bronze Copper** | `#0E0C0B` | `#D98A5C` | Hangat & industrial ala tembaga teranodisasi |
-| **6** | **Abyssal Indigo × Astral Violet** | `#0A0B12` | `#A78BFA` | Nuansa kecerdasan otonom modern lembut |
+| **1** | **Abyssal Indigo × Astral Violet ★** | `#0A0B12` | `#A78BFA` | **Default Branding Resmi OS** — kecerdasan otonom modern, halus, dan berkarakter |
+| **2** | **Obsidian × Champagne Titanium** | `#090A0C` | `#D4AF6A` | Mewah tenang, hangat, berwibawa ala arloji mekanik Swiss |
+| **3** | **Obsidian × Glacier Frost** | `#090A0C` | `#7DD3FC` | Tajam, presisi, bernuansa Wayland modern |
+| **4** | **Obsidian × Pure Monolith** | `#090A0C` | `#F5F5F3` | Monokrom murni ala Dieter Rams / Nothing OS |
+| **5** | **Midnight Slate × Sovereign Emerald** | `#0B1012` | `#34D399` | Nuansa keamanan *verified* (`AVOM Guard`) |
+| **6** | **Deep Carbon × Bronze Copper** | `#0E0C0B` | `#D98A5C` | Hangat & industrial ala tembaga teranodisasi |
+| **7** | **Custom User Theme** | *Bebas* | *Bebas* | Diatur penuh oleh user lewat mesin tema deklaratif AVOM Shell (Sprint 4) |
 
 ---
 

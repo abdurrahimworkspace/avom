@@ -1,44 +1,48 @@
+<p align="center">
+  <img src="design/brand/official/avom-continuum-lockup-dark.svg" alt="AVOM OS — Continuum Gate (Astral Violet)" width="420" />
+</p>
+
 # AVOM OS
 
 **Autonomous Intelligence, Governed by Open-Source Independent Security**  
 *Terinspirasi dari kata Latin Kuno **aevom** (*aevum*): era baru, masa hidup, aliran waktu tanpa putus, dan daya hidup (*vital force*).*
 
-Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berbasis AI (*AI-native*) yang cepat, ringan, dapat dikustomisasi penuh (*AVOM Shell*), netral terhadap model AI lokal maupun cloud (*AVOM Core*), dan dijaga oleh otoritas keamanan deterministik *open-source* (*AVOM Guard*).
+Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berbasis AI (*AI-native*) yang cepat, ringan, dapat dikustomisasi penuh (*AVOM Shell*, default **Astral Violet `#A78BFA`** & bebas warna kustom user), netral terhadap model AI lokal maupun cloud (*AVOM Core*), aman untuk GUI (*Display & Input Broker*), dan dijaga oleh otoritas keamanan deterministik *open-source* (*AVOM Guard*).
 
-## Dokumen Utama
+## Dokumen & Identitas Utama
 - [Cetak Biru Teknis AVOM v2.0](docs/AVOM_BLUEPRINT_v2.md)
 - [Roadmap Libur 2 Bulan (4 Sprint)](docs/ROADMAP_2MONTHS.md) — Jira Board: `abdurrahimworkspace.atlassian.net` (`AVOM`)
-- [Kurikulum AVOM Academy (30% Teori / 70% Praktik)](curriculum/README.md)
+- [Kurikulum AVOM Academy (30% Teori / 70% Praktik)](curriculum/README.md) — **Modul 01–04 Tersedia**
+- [Identitas Visual & Logo Resmi (`Varian A Architectural` × `Astral Violet`)](design/brand/BRAND_IDENTITY.md)
 - [Aturan Rekayasa, Dokumen & Git](docs/ENGINEERING_RULES.md)
 
-## Status Saat Ini: Fase 0 — `avom-guard` v0.1
-`guard/` berisi prototipe kerja **AVOM Guard v0.1** (Rust murni, nol dependensi crate eksternal):
-- **Deterministic Policy Engine (`L0`–`L4` + Taint State)**: memblokir `L4`, memblokir `L3` pada sesi `UNTRUSTED`, dan memblokir akses jaringan saat sesi bertanda `SECRET` atau `UNTRUSTED`.
-- **Kernel Sandbox (Linux)**: Landlock LSM (`openat` allowlist ketat), isolasi jaringan unprivileged (`CLONE_NEWUSER | CLONE_NEWNET`), `PR_SET_NO_NEW_PRIVS=1`, dan *environment variable scrubbing*.
-- **Content-Addressed Snapshot & Instant Rollback**: *auto-snapshot* sebelum aksi `L2`/`L3` dan pemulihan instan bit-exact.
-- **Tamper-Evident Audit Log**: catatan `audit.jsonl` berantai hash SHA-256 (`audit verify`).
+## Komponen Aktif Saat Ini
+- **`guard/` — AVOM Guard v0.2 (Rust murni, nol dependensi crate eksternal):**
+  - *Deterministic Policy Engine* (`L0`–`L4` + *Taint State*), `avom.toml` *fail-closed*, Landlock LSM + User/Net Namespace + `PR_SET_NO_NEW_PRIVS` + `setrlimit`, CAS SHA-256 *instant rollback*, dan log audit `audit.jsonl` berantai hash.
+- **`proxy/` — AVOM MCP Tool Proxy (`avom_mcp.py`):**
+  - Jembatan JSON-RPC 2.0 `stdio` bagi Antigravity, Claude, GPT, dan LLM lokal melewati `avom-guard` dengan taint monotonik dan tanpa celah `confirm_human`.
+- **`core/` — AVOM Core v0.1 (`avom_core/`):**
+  - *Hybrid Model Router* (`SECRET` selalu lokal), *Dual-LLM Quarantine*, dan *Anti-Lag Lifecycle Daemon* (`cgroups v2` / `userspace_unload`).
+- **`broker/` — Display & Input Broker v0.1 (`avom_broker/`):**
+  - Output Wayland headless terisolasi (stabil di VirtualBox VMSVGA), pipeline capture PNG berbatas FPS + probe PipeWire, *Virtual Input Broker* + *Focus Guard*, dan **Secure Attention Layer (`L3 Hardware-Only Gate`)** yang kebal terhadap klik virtual AI.
 
 ## Build & Uji Cepat
 
-### 1. Uji Unit di Windows
+### 1. Uji Unit Rust & Cross-Compile (`Terminal 1 · PowerShell Windows`)
 ```powershell
 cd guard
 cargo test
-```
-
-### 2. Compile Static Linux Binary (`x86_64-unknown-linux-musl`)
-```powershell
-rustup target add x86_64-unknown-linux-musl
-cd guard
 cargo build --release --target x86_64-unknown-linux-musl
 ```
 
-### 3. Jalankan Suite Uji Serang (*Red-Team*) di WSL2 Ubuntu
+### 2. Jalankan Suite Keamanan, Core, & GUI Broker (`Terminal 2 · WSL2 Ubuntu`)
 ```bash
 cp /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom/guard/target/x86_64-unknown-linux-musl/release/avom-guard /tmp/avom-guard
 chmod +x /tmp/avom-guard
-bash /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom/tests/redteam_suite.sh /tmp/avom-guard
-```
+cd /mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom
 
-### 4. Jalankan di Ubuntu 25.04 VirtualBox VM
-Salin satu file binary statis `guard/target/x86_64-unknown-linux-musl/release/avom-guard` dan folder `tests/` ke dalam VM Ubuntu 25.04 (melalui Shared Folder atau `scp`), lalu jalankan perintah yang sama—tidak perlu menginstal Rust atau library tambahan di dalam VM.
+bash tests/redteam_suite.sh /tmp/avom-guard
+AVOM_GUARD_BIN=/tmp/avom-guard python3 proxy/test_mcp.py
+bash tests/sprint2_core_demo.sh /tmp/avom-guard
+bash tests/sprint3_broker_demo.sh /tmp/avom-guard
+```
