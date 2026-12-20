@@ -18,13 +18,15 @@ Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berba
 
 ## Komponen Aktif Saat Ini
 - **`guard/` — AVOM Guard v0.2 (Rust murni, nol dependensi crate eksternal):**
-  - *Deterministic Policy Engine* (`L0`–`L4` + *Taint State*), `avom.toml` *fail-closed*, Landlock LSM + User/Net Namespace + `PR_SET_NO_NEW_PRIVS` + `setrlimit`, CAS SHA-256 *instant rollback*, dan log audit `audit.jsonl` berantai hash.
+  - *Deterministic Policy Engine* (`L0`–`L4` + *Taint State*), `avom.toml` *fail-closed*, Landlock LSM + User/Net Namespace + `PR_SET_NO_NEW_PRIVS` + `setrlimit`, CAS SHA-256 *instant rollback* dengan dukungan **`.avomignore`**, dan log audit `audit.jsonl` berantai hash.
 - **`proxy/` — AVOM MCP Tool Proxy (`avom_mcp.py`):**
   - Jembatan JSON-RPC 2.0 `stdio` bagi Antigravity, Claude, GPT, dan LLM lokal melewati `avom-guard` dengan taint monotonik dan tanpa celah `confirm_human`.
 - **`core/` — AVOM Core v0.1 (`avom_core/`):**
   - *Hybrid Model Router* (`SECRET` selalu lokal), *Dual-LLM Quarantine*, dan *Anti-Lag Lifecycle Daemon* (`cgroups v2` / `userspace_unload`).
 - **`broker/` — Display & Input Broker v0.1 (`avom_broker/`):**
   - Output Wayland headless terisolasi (stabil di VirtualBox VMSVGA), pipeline capture PNG berbatas FPS + probe PipeWire, *Virtual Input Broker* + *Focus Guard*, dan **Secure Attention Layer (`L3 Hardware-Only Gate`)** yang kebal terhadap klik virtual AI.
+- **`shell/` — AVOM Shell v0.1 (`avom_shell/`):**
+  - *ThemeEngine* (`Astral Violet` resmi + warna hex kustom bebas user + WCAG), *LayoutModeController* (**Floating / Tiling / AI Flow**), *Top Bar* & desktop SVG, serta *Prompt-to-Theme Engine* deklaratif anti-injeksi.
 
 ## Build & Uji Cepat
 
@@ -45,4 +47,5 @@ bash tests/redteam_suite.sh /tmp/avom-guard
 AVOM_GUARD_BIN=/tmp/avom-guard python3 proxy/test_mcp.py
 bash tests/sprint2_core_demo.sh /tmp/avom-guard
 bash tests/sprint3_broker_demo.sh /tmp/avom-guard
+bash tests/sprint4_shell_demo.sh /tmp/avom-guard
 ```

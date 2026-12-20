@@ -17,7 +17,7 @@ Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap mod
 | **Modul 02** | Fase 1 | Policy Deklaratif (`avom.toml`), `rlimit`, & AI Tool Proxy (MCP) | Guard v0.2 + `proxy/avom_mcp.py` + `test_mcp.py` | **TERSEDIA** |
 | **Modul 03** | Fase 1–2 | Manajemen Memori, Proses, `cgroups v2`, & Performa Anti-Ngelag | `core/avom_core/` (Router, Quarantine, Anti-Lag Daemon) | **TERSEDIA** |
 | **Modul 04** | Fase 2 | Grafis Modern Linux: Wayland, PipeWire, `libei`, & GUI Broker | `broker/avom_broker/` (Display, Capture, Input, L3 Hardware Gate) | **TERSEDIA** |
-| **Modul 05** | Fase 3 | Membangun AVOM Shell & Sistem Tema Berbasis AI | Compositor adaptif (Floating/Tiling/AI Flow) & *Secure Layer* | Terjadwal |
+| **Modul 05** | Fase 3 | AVOM Shell, Compositor Adaptif, & Mesin Tema AI Custom | `shell/avom_shell/` (Custom Hex, Floating/Tiling/AI Flow, Prompt-to-Theme) | **TERSEDIA** |
 | **Modul 06** | Fase 3–4 | Boot Process, Kernel Tuning ala CachyOS, Btrfs, & Immutable Image | UEFI hingga systemd, `bootc`/Nix, ISO bootable VirtualBox | Terjadwal |
 | **Modul 07** | Fase 4 | Kompatibilitas Aplikasi, Gaming (Proton/Wine), Driver, & Red-Teaming | Vulkan/DXVK, isolasi aplikasi, audit penetrasi penuh | Terjadwal |
 | **Modul 08** | Fase 5 | OTA Atomic Update, Code Signing, Lisensi Open-Core, & Komersialisasi | Infrastruktur rilis, Secure Boot, legal/merek, model bisnis | Terjadwal |
@@ -37,3 +37,4 @@ Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap mod
 - [Modul 02: Kebijakan Deklaratif (`avom.toml`), Resource Limits (`rlimit`), & AI Tool Proxy (MCP)](modul-02-policy-dan-mcp-proxy.md)
 - [Modul 03: Memori, `cgroups v2`, Scheduler, & Arsitektur Anti-Ngelag AI](modul-03-memori-cgroups-dan-anti-lag.md)
 - [Modul 04: Grafis Modern Linux: Wayland, PipeWire, `libei`, & GUI Broker](modul-04-wayland-dan-gui-broker.md)
+- [Modul 05: AVOM Shell, Compositor Adaptif, & Mesin Tema AI Custom](modul-05-avom-shell-dan-tema-ai.md)
