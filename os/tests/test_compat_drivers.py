@@ -13,6 +13,11 @@ from avom_os.compat import (
     load_compat_profiles,
     probe_compat_runtime,
 )
+from avom_os.drivers import (
+    DriverProfileError,
+    load_gpu_profiles,
+    probe_gpu_and_drm,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -86,6 +91,44 @@ class TestCompatSandboxPlanner(unittest.TestCase):
             )
             with self.assertRaises(CompatPolicyError):
                 load_compat_profiles(bad)
+
+
+class TestGpuDriverProfiles(unittest.TestCase):
+    def test_real_gpu_profiles_and_vendor_selection(self) -> None:
+        profiles = load_gpu_profiles(REPO_ROOT / "os" / "drivers" / "gpu-profiles.toml")
+        live = probe_gpu_and_drm(profiles)
+        self.assertIn(live["active_profile"], profiles)
+
+        expected = [
+            (["0x1002"], "amd_radv", True),
+            (["0x8086"], "intel_anv", True),
+            (["0x10de"], "nvidia_open", True),
+            (["0x15ad"], "virtualbox_vmsvga", False),
+            (["0x1af4"], "virtio_virgl", True),
+            ([], "software_fallback", False),
+        ]
+        for vendors, exp_profile, exp_dmabuf in expected:
+            res = probe_gpu_and_drm(profiles, pci_vendors_override=vendors)
+            self.assertEqual(res["active_profile"], exp_profile)
+            self.assertEqual(res["dmabuf_ready"], exp_dmabuf)
+
+    def test_insecure_driver_kernel_params_rejected(self) -> None:
+        raw = (REPO_ROOT / "os" / "drivers" / "gpu-profiles.toml").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "gpu-profiles.toml"
+            bad.write_text(
+                raw.replace('kernel_params = ["nvidia-drm.modeset=1", "nvidia-drm.fbdev=1"]', 'kernel_params = ["mitigations=off"]'),
+                encoding="utf-8",
+            )
+            with self.assertRaises(DriverProfileError):
+                load_gpu_profiles(bad)
+
+            bad.write_text(
+                raw.replace('kernel_params = ["amdgpu.ppfeaturemask=0xffffffff"]', 'kernel_params = ["nokaslr"]'),
+                encoding="utf-8",
+            )
+            with self.assertRaises(DriverProfileError):
+                load_gpu_profiles(bad)
 
 
 if __name__ == "__main__":

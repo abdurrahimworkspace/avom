@@ -1,0 +1,74 @@
+# AVOM OS GPU / DRM / KMS & Wayland Driver Matrix (Fase 4B / Sprint 6)
+# Disalin ke /usr/share/avom/drivers/gpu-profiles.toml
+
+[security]
+forbid_kernel_params = ["nokaslr", "lsm=none", "apparmor=0", "selinux=0", "mitigations=off"]
+
+[profiles.amd_radv]
+vendor_id = "0x1002"
+kernel_module = "amdgpu"
+vulkan_icd_hint = "radeon_icd"
+dmabuf_capable = true
+kernel_params = ["amdgpu.ppfeaturemask=0xffffffff"]
+description = "AMD Radeon RDNA/GCN via open-source Mesa RADV & amdgpu KMS."
+
+[profiles.amd_radv.wayland_env]
+RADV_PERFTEST = "gpl"
+
+[profiles.intel_anv]
+vendor_id = "0x8086"
+kernel_module = "xe"
+vulkan_icd_hint = "intel_icd"
+dmabuf_capable = true
+kernel_params = []
+description = "Intel Arc / Iris Xe via open-source Mesa ANV & i915/xe KMS."
+
+[profiles.intel_anv.wayland_env]
+ANV_ENABLE_PIPELINE_CACHE = "1"
+
+[profiles.nvidia_open]
+vendor_id = "0x10de"
+kernel_module = "nvidia-open"
+vulkan_icd_hint = "nvidia_icd"
+dmabuf_capable = true
+kernel_params = ["nvidia-drm.modeset=1", "nvidia-drm.fbdev=1"]
+description = "NVIDIA RTX/GTX via nvidia-open KMS modesetting dan GBM Wayland."
+
+[profiles.nvidia_open.wayland_env]
+GBM_BACKEND = "nvidia-drm"
+__GLX_VENDOR_LIBRARY_NAME = "nvidia"
+
+[profiles.virtualbox_vmsvga]
+vendor_id = "0x15ad"
+kernel_module = "vmwgfx"
+vulkan_icd_hint = "lvp_icd"
+dmabuf_capable = false
+kernel_params = []
+description = "Oracle VirtualBox VMSVGA adapter (pakai renderer Pixman / Wayland shim stabil)."
+
+[profiles.virtualbox_vmsvga.wayland_env]
+WLR_RENDERER = "pixman"
+LIBGL_ALWAYS_SOFTWARE = "1"
+
+[profiles.virtio_virgl]
+vendor_id = "0x1af4"
+kernel_module = "virtio_gpu"
+vulkan_icd_hint = "virtio_icd"
+dmabuf_capable = true
+kernel_params = []
+description = "QEMU/KVM VirtIO GPU dengan akselerasi VirGL/Venus DMA-BUF."
+
+[profiles.virtio_virgl.wayland_env]
+WLR_NO_HARDWARE_CURSORS = "1"
+
+[profiles.software_fallback]
+vendor_id = "none"
+kernel_module = "none"
+vulkan_icd_hint = "lvp_icd"
+dmabuf_capable = false
+kernel_params = []
+description = "Mode fallback headless / WSL2 tanpa node DRM fisik (/dev/dri)."
+
+[profiles.software_fallback.wayland_env]
+WLR_RENDERER = "pixman"
+LIBGL_ALWAYS_SOFTWARE = "1"
