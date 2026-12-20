@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
 import platform
 import re
+import sys
 from pathlib import Path
 
 MANDATORY_SECURITY_SYSCTLS = {
@@ -191,11 +193,22 @@ def probe_host_kernel(
         sched_ext_state = (scx_dir / "state").read_text(encoding="utf-8", errors="replace").strip()
 
     lsm_path = Path("/sys/kernel/security/lsm")
+    securityfs_mounted = lsm_path.is_file()
     active_lsms = (
         [item.strip() for item in lsm_path.read_text(encoding="utf-8", errors="replace").strip().split(",") if item.strip()]
-        if lsm_path.is_file()
+        if securityfs_mounted
         else []
     )
+    landlock_abi = 0
+    if sys.platform.startswith("linux") and platform.machine() in ("x86_64", "aarch64"):
+        try:
+            libc = ctypes.CDLL(None, use_errno=True)
+            # __NR_landlock_create_ruleset = 444 on x86_64 & aarch64; flag 1 = LANDLOCK_CREATE_RULESET_VERSION
+            abi_res = libc.syscall(ctypes.c_long(444), ctypes.c_void_p(0), ctypes.c_size_t(0), ctypes.c_uint32(1))
+            if abi_res >= 1:
+                landlock_abi = int(abi_res)
+        except Exception:
+            landlock_abi = 0
 
     sys_root = proc_sys_root or Path("/proc/sys")
     live_sysctls: dict[str, str | None] = {}
@@ -222,7 +235,9 @@ def probe_host_kernel(
         "missing_v3_flags": missing_v3,
         "sched_ext_available": sched_ext_available,
         "sched_ext_state": sched_ext_state,
-        "landlock_lsm_active": "landlock" in active_lsms,
+        "securityfs_mounted": securityfs_mounted,
+        "landlock_abi": landlock_abi,
+        "landlock_lsm_active": ("landlock" in active_lsms) or (landlock_abi >= 1),
         "active_lsms": active_lsms,
         "live_sysctls": live_sysctls,
     }
