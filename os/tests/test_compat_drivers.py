@@ -18,6 +18,7 @@ from avom_os.drivers import (
     load_gpu_profiles,
     probe_gpu_and_drm,
 )
+from avom_os.redteam import run_full_redteam_audit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -129,6 +130,28 @@ class TestGpuDriverProfiles(unittest.TestCase):
             )
             with self.assertRaises(DriverProfileError):
                 load_gpu_profiles(bad)
+
+
+class TestFullRedTeamAudit(unittest.TestCase):
+    def _find_guard_bin(self) -> Path:
+        env = os.environ.get("AVOM_GUARD_BIN")
+        if env and Path(env).is_file():
+            return Path(env)
+        for cand in (
+            Path("/home/alim/.local/bin/avom-guard"),
+            REPO_ROOT / "guard" / "target" / "x86_64-unknown-linux-musl" / "release" / "avom-guard",
+        ):
+            if cand.is_file():
+                return cand
+        self.fail("Executable Linux avom-guard binary not found for Full Red-Team Audit test.")
+
+    def test_10_vector_cross_layer_redteam_audit_all_blocked(self) -> None:
+        report = run_full_redteam_audit(REPO_ROOT, self._find_guard_bin())
+        self.assertEqual(report["total_attacks"], 10)
+        self.assertEqual(report["blocked_count"], 10)
+        self.assertTrue(report["passed"])
+        for vec in report["vectors"]:
+            self.assertTrue(vec["blocked"], msg=f"Vector failed to block: {vec}")
 
 
 if __name__ == "__main__":
