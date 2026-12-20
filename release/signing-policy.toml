@@ -1,0 +1,16 @@
+# AVOM OS Release Code Signing & UEFI Secure Boot Policy (Fase 5 / Sprint 7)
+
+[signing]
+algorithm = "ED25519"
+hash = "SHA-256"
+require_detached_signature = true
+allow_unsigned_artifacts = false
+forbid_private_keys_in_repo = true
+min_rsa_mok_bits = 4096
+
+[secure_boot]
+uefi_required = true
+mok_cn = "AVOM OS Secure Boot MOK"
+mok_validity_days = 3650
+sign_targets = ["EFI/BOOT/BOOTX64.EFI", "avom/boot/vmlinuz"]
+forbid_shim_bypass = true
