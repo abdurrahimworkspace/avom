@@ -162,11 +162,86 @@ fn next_snapshot_seq(manifests: &Path) -> io::Result<u64> {
     Ok(max_seq + 1)
 }
 
+const DEFAULT_IGNORE_NAMES: &[&str] = &[
+    ".avom-guard",
+    ".git",
+    "target",
+    "node_modules",
+    "__pycache__",
+];
+
+#[derive(Debug, Clone)]
+struct IgnoreRules {
+    patterns: Vec<String>,
+}
+
+impl IgnoreRules {
+    fn from_workspace(workspace: &Path) -> Self {
+        let mut patterns: Vec<String> = DEFAULT_IGNORE_NAMES
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+
+        let ignore_file = workspace.join(".avomignore");
+        if let Ok(raw) = fs::read_to_string(&ignore_file) {
+            for line in raw.lines() {
+                let mut trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
+                if let Some(stripped) = trimmed.strip_prefix("./") {
+                    trimmed = stripped;
+                }
+                trimmed = trimmed.trim_matches('/');
+                if trimmed.is_empty() || trimmed == ".avomignore" {
+                    continue;
+                }
+                if !patterns.iter().any(|p| p == trimmed) {
+                    patterns.push(trimmed.to_string());
+                }
+            }
+        }
+        Self { patterns }
+    }
+
+    fn matches(&self, rel_path: &str, file_name: Option<&str>) -> bool {
+        if rel_path == ".avomignore" {
+            return false;
+        }
+        for pat in &self.patterns {
+            if let Some(suffix) = pat.strip_prefix("*.") {
+                let ext = format!(".{suffix}");
+                if rel_path.ends_with(&ext) {
+                    return true;
+                }
+                if let Some(name) = file_name {
+                    if name.ends_with(&ext) {
+                        return true;
+                    }
+                }
+                continue;
+            }
+            if !pat.contains('/') {
+                if let Some(name) = file_name {
+                    if name == pat {
+                        return true;
+                    }
+                }
+            }
+            if rel_path == pat || rel_path.starts_with(&format!("{pat}/")) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 fn walk_workspace(
     root: &Path,
     cur: &Path,
     entries: &mut Vec<ManifestEntry>,
     blobs: &Path,
+    ignore: &IgnoreRules,
 ) -> io::Result<()> {
     let mut children: Vec<PathBuf> = fs::read_dir(cur)?
         .map(|r| r.map(|e| e.path()))
@@ -174,16 +249,15 @@ fn walk_workspace(
     children.sort();
 
     for path in children {
-        if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-            if name == ".avom-guard" {
-                continue;
-            }
-        }
+        let name_opt = path.file_name().and_then(|s| s.to_str());
         let meta = fs::symlink_metadata(&path)?;
         let rel_raw = path.strip_prefix(root).map_err(|e| {
             io::Error::new(io::ErrorKind::Other, format!("strip_prefix failed: {e}"))
         })?;
         let rel_path = normalize_rel_path(rel_raw)?;
+        if ignore.matches(&rel_path, name_opt) {
+            continue;
+        }
         let ft = meta.file_type();
 
         if ft.is_symlink() {
@@ -202,7 +276,7 @@ fn walk_workspace(
                 rel_path,
                 kind: EntryKind::Dir,
             });
-            walk_workspace(root, &path, entries, blobs)?;
+            walk_workspace(root, &path, entries, blobs, ignore)?;
         } else if ft.is_file() {
             let bytes = fs::read(&path)?;
             let digest = sha256_hex(&bytes);
@@ -238,8 +312,9 @@ pub fn create_snapshot(
     let seq = next_snapshot_seq(&manifests)?;
     let snap_id = format!("snap-{created_ms:016}-{seq:04}");
 
+    let ignore = IgnoreRules::from_workspace(workspace);
     let mut entries = Vec::new();
-    walk_workspace(workspace, workspace, &mut entries, &blobs)?;
+    walk_workspace(workspace, workspace, &mut entries, &blobs, &ignore)?;
 
     let mut file_count = 0;
     let mut dir_count = 0;
@@ -413,22 +488,26 @@ pub fn list_snapshots(state_dir: &Path) -> io::Result<Vec<SnapshotInfo>> {
     Ok(out)
 }
 
-fn collect_current_paths(root: &Path, cur: &Path, out: &mut Vec<(String, bool)>) -> io::Result<()> {
+fn collect_current_paths(
+    root: &Path,
+    cur: &Path,
+    out: &mut Vec<(String, bool)>,
+    ignore: &IgnoreRules,
+) -> io::Result<()> {
     for entry in fs::read_dir(cur)? {
         let path = entry?.path();
-        if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
-            if name == ".avom-guard" {
-                continue;
-            }
-        }
+        let name_opt = path.file_name().and_then(|s| s.to_str());
         let meta = fs::symlink_metadata(&path)?;
         let rel_raw = path.strip_prefix(root).map_err(|e| {
             io::Error::new(io::ErrorKind::Other, format!("strip_prefix failed: {e}"))
         })?;
         let rel = normalize_rel_path(rel_raw)?;
+        if ignore.matches(&rel, name_opt) {
+            continue;
+        }
         let is_dir = meta.file_type().is_dir() && !meta.file_type().is_symlink();
         if is_dir {
-            collect_current_paths(root, &path, out)?;
+            collect_current_paths(root, &path, out, ignore)?;
         }
         out.push((rel, is_dir));
     }
@@ -483,8 +562,9 @@ pub fn rollback_snapshot(
     }
 
     // 1. Remove any rogue/extra files, symlinks, or mismatched entry types in workspace (bottom-up).
+    let ignore = IgnoreRules::from_workspace(workspace);
     let mut current = Vec::new();
-    collect_current_paths(workspace, workspace, &mut current)?;
+    collect_current_paths(workspace, workspace, &mut current, &ignore)?;
     let mut removed_extra = 0usize;
 
     for (rel, is_dir) in current {
@@ -636,6 +716,54 @@ mod tests {
         );
         assert!(!ws.join("MALWARE.sh").exists());
         assert!(!ws.join("rogue_dir").exists());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_avomignore_and_default_heavy_dirs_skipped_and_preserved_on_rollback() {
+        let base = std::env::temp_dir().join(format!("avom_ignore_test_{}", now_epoch_ms()));
+        let ws = base.join("ws");
+        let state = base.join("state");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(ws.join("src")).unwrap();
+        fs::create_dir_all(ws.join("target/debug")).unwrap();
+        fs::create_dir_all(ws.join("node_modules/pkg")).unwrap();
+        fs::create_dir_all(ws.join(".git")).unwrap();
+        fs::create_dir_all(ws.join("__pycache__")).unwrap();
+        fs::create_dir_all(ws.join("dist")).unwrap();
+
+        fs::write(ws.join(".avomignore"), "# Custom ignores\ndist/\n*.log\n").unwrap();
+        fs::write(ws.join("src/lib.rs"), "pub fn ok() -> u8 { 1 }\n").unwrap();
+        fs::write(ws.join("target/debug/big.bin"), vec![7u8; 4096]).unwrap();
+        fs::write(ws.join("node_modules/pkg/index.js"), "console.log(1);").unwrap();
+        fs::write(ws.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(ws.join("__pycache__/mod.pyc"), b"pyc").unwrap();
+        fs::write(ws.join("dist/bundle.js"), "bundle").unwrap();
+        fs::write(ws.join("runtime.log"), "trace").unwrap();
+
+        let snap = create_snapshot(&ws, &state, "ignore-check").unwrap();
+        // Only .avomignore and src/lib.rs should be snapshotted.
+        assert_eq!(snap.file_count, 2);
+        assert_eq!(snap.dir_count, 1);
+
+        // Mutate tracked code and add malware; rollback must restore code & keep ignored artifacts intact.
+        fs::write(ws.join("src/lib.rs"), "CORRUPTED").unwrap();
+        fs::write(ws.join("MALWARE.sh"), "evil").unwrap();
+
+        let report = rollback_snapshot(&ws, &state, None).unwrap();
+        assert_eq!(report.restored_files, 1);
+        assert!(!ws.join("MALWARE.sh").exists());
+        assert_eq!(
+            fs::read_to_string(ws.join("src/lib.rs")).unwrap(),
+            "pub fn ok() -> u8 { 1 }\n"
+        );
+        assert!(ws.join("target/debug/big.bin").exists());
+        assert!(ws.join("node_modules/pkg/index.js").exists());
+        assert!(ws.join(".git/HEAD").exists());
+        assert!(ws.join("__pycache__/mod.pyc").exists());
+        assert!(ws.join("dist/bundle.js").exists());
+        assert!(ws.join("runtime.log").exists());
 
         let _ = fs::remove_dir_all(&base);
     }
