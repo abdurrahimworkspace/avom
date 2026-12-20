@@ -14,6 +14,13 @@ from avom_os.image import (
     audit_systemd_unit,
     generate_image_manifest,
 )
+from avom_os.kernel_profile import (
+    KernelProfileError,
+    audit_kernel_bundle,
+    audit_sysctl_profile,
+    audit_udev_io_rules,
+    probe_host_kernel,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -68,6 +75,53 @@ class TestImmutableImageAndSystemd(unittest.TestCase):
             p.write_text(base_cf + "\nRUN chmod 777 /var/lib/avom\n", encoding="utf-8")
             with self.assertRaises(ImageValidationError):
                 audit_containerfile(p)
+
+
+class TestKernelPerformanceProfile(unittest.TestCase):
+    def test_real_kernel_bundle_and_live_probe(self) -> None:
+        audit = audit_kernel_bundle(REPO_ROOT / "os" / "kernel")
+        self.assertTrue(audit["passed"])
+        self.assertEqual(audit["zram"]["compression_algorithm"], "zstd")
+
+        live = probe_host_kernel()
+        self.assertIn("kernel_release", live)
+        self.assertIn("x86_64_v3_supported", live)
+
+        v3_ok = probe_host_kernel(
+            proc_cpuinfo="flags : fpu avx avx2 bmi1 bmi2 f16c fma movbe xsave abm sse4_2"
+        )
+        self.assertTrue(v3_ok["x86_64_v3_supported"])
+        self.assertEqual(v3_ok["missing_v3_flags"], [])
+
+        v3_missing = probe_host_kernel(
+            proc_cpuinfo="flags : fpu avx bmi1 bmi2 f16c fma movbe xsave abm"
+        )
+        self.assertFalse(v3_missing["x86_64_v3_supported"])
+        self.assertIn("avx2", v3_missing["missing_v3_flags"])
+
+    def test_insecure_sysctl_and_udev_hook_rejected(self) -> None:
+        base_sysctl = (REPO_ROOT / "os" / "kernel" / "99-avom-performance.conf").read_text(encoding="utf-8")
+        base_udev = (REPO_ROOT / "os" / "kernel" / "60-avom-io-scheduler.rules").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            sp = Path(tmp) / "99-avom-performance.conf"
+            sp.write_text(
+                base_sysctl.replace("kernel.randomize_va_space = 2", "kernel.randomize_va_space = 0"),
+                encoding="utf-8",
+            )
+            with self.assertRaises(KernelProfileError):
+                audit_sysctl_profile(sp)
+
+            sp.write_text(
+                base_sysctl + "\nkernel.unprivileged_bpf_disabled = 0\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(KernelProfileError):
+                audit_sysctl_profile(sp)
+
+            up = Path(tmp) / "60-avom-io-scheduler.rules"
+            up.write_text(base_udev + '\nACTION=="add", RUN+="/tmp/pwn.sh"\n', encoding="utf-8")
+            with self.assertRaises(KernelProfileError):
+                audit_udev_io_rules(up)
 
 
 if __name__ == "__main__":

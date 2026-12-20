@@ -1,0 +1,11 @@
+# AVOM OS I/O Scheduler Rules (tanpa hook eksekusi shell RUN+=)
+# Disalin ke /usr/lib/udev/rules.d/60-avom-io-scheduler.rules
+
+# NVMe langsung ke hardware multi-queue tanpa overhead scheduler tambahan
+ACTION=="add|change", KERNEL=="nvme[0-9]*n[0-9]*", ATTR{queue/scheduler}="none"
+
+# SSD SATA & disk virtual VM (virtio-blk / VDI non-rotational)
+ACTION=="add|change", KERNEL=="sd[a-z]*|vd[a-z]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}="mq-deadline"
+
+# HDD mekanikal berputar memakai BFQ agar UI tetap responsif saat baca tulis latar
+ACTION=="add|change", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"
