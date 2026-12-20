@@ -13,6 +13,12 @@ BROKER_ROOT = Path(__file__).resolve().parents[1]
 if str(BROKER_ROOT) not in sys.path:
     sys.path.insert(0, str(BROKER_ROOT))
 
+from avom_broker.capture import (  # noqa: E402
+    CaptureInactiveError,
+    RateLimitedFrameReader,
+    encode_rgb_to_png,
+    probe_capture_capabilities,
+)
 from avom_broker.display import (  # noqa: E402
     VirtualDisplaySession,
     detect_vmsvga_environment,
@@ -65,6 +71,46 @@ class TestVirtualDisplaySession(unittest.TestCase):
 
         self.assertEqual(session.active_pids(), [])
         self.assertFalse(session.session_dir.exists())
+
+
+class TestFrameCapture(unittest.TestCase):
+    def test_idle_capture_blocked_and_fps_throttle_produces_valid_png(self) -> None:
+        caps = probe_capture_capabilities()
+        self.assertIn(caps.recommended_backend, ("pipewire_dmabuf", "grim_wayland", "headless_framebuffer"))
+
+        raw_png = encode_rgb_to_png(4, 2, bytes([167, 139, 250] * 8))
+        self.assertTrue(raw_png.startswith(b"\x89PNG\r\n\x1a\n"))
+
+        with VirtualDisplaySession(width=320, height=180) as session:
+            session.surface.register_window("win-edit", "kdenlive", "Kdenlive Sandbox", rect=(20, 20, 200, 120))
+            reader = RateLimitedFrameReader(session, max_fps=5.0)
+
+            with self.assertRaises(CaptureInactiveError):
+                reader.capture_frame(now=10.0)
+
+            reader.activate("render_preview")
+            frame1 = reader.capture_frame(now=10.0)
+            self.assertFalse(frame1.cached)
+            self.assertTrue(frame1.png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertEqual((frame1.width, frame1.height), (320, 180))
+
+            # Within 200 ms interval (5 FPS) -> cached, zero re-encode work
+            frame2 = reader.capture_frame(now=10.05)
+            self.assertTrue(frame2.cached)
+            self.assertEqual(frame2.sha256, frame1.sha256)
+            self.assertEqual(reader.capture_count, 1)
+            self.assertEqual(reader.throttled_count, 1)
+
+            # Mutate surface and capture after 250 ms -> fresh frame & different SHA-256
+            session.surface.draw_rect(40, 40, 80, 50, (167, 139, 250))
+            frame3 = reader.capture_frame(now=10.30)
+            self.assertFalse(frame3.cached)
+            self.assertNotEqual(frame3.sha256, frame1.sha256)
+            self.assertEqual(reader.capture_count, 2)
+
+            reader.deactivate("done")
+            with self.assertRaises(CaptureInactiveError):
+                reader.capture_frame(now=11.0)
 
 
 if __name__ == "__main__":
