@@ -1,5 +1,14 @@
 """AVOM OS Phase 4A system image, kernel profile, and Btrfs snapshot modules."""
 
+from .btrfs import (
+    BtrfsLayout,
+    BtrfsSecurityError,
+    BtrfsSnapshotEngine,
+    SnapshotRecord,
+    SubvolumeSpec,
+    load_btrfs_layout,
+    verify_guard_snapshot_isolation,
+)
 from .image import (
     ImageAuditReport,
     ImageValidationError,
@@ -17,9 +26,14 @@ from .kernel_profile import (
 )
 
 __all__ = [
+    "BtrfsLayout",
+    "BtrfsSecurityError",
+    "BtrfsSnapshotEngine",
     "ImageAuditReport",
     "ImageValidationError",
     "KernelProfileError",
+    "SnapshotRecord",
+    "SubvolumeSpec",
     "audit_containerfile",
     "audit_kernel_bundle",
     "audit_sysctl_profile",
@@ -27,5 +41,7 @@ __all__ = [
     "audit_udev_io_rules",
     "audit_zram_conf",
     "generate_image_manifest",
+    "load_btrfs_layout",
     "probe_host_kernel",
+    "verify_guard_snapshot_isolation",
 ]

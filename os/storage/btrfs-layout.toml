@@ -1,0 +1,37 @@
+# AVOM OS Btrfs Subvolume & Snapshot Security Layout
+# Disalin ke /usr/share/avom/storage/btrfs-layout.toml
+
+[filesystem]
+type = "btrfs"
+mount_options = ["compress=zstd:1", "noatime", "space_cache=v2"]
+
+[subvolumes."@"]
+mountpoint = "/"
+snapshot_on_mutation = true
+ai_writable = false
+read_only_default = true
+
+[subvolumes."@home"]
+mountpoint = "/home"
+snapshot_on_mutation = true
+ai_writable = true
+read_only_default = false
+
+[subvolumes."@var-log"]
+mountpoint = "/var/log"
+snapshot_on_mutation = false
+ai_writable = false
+read_only_default = false
+
+[subvolumes."@avom-snapshots"]
+mountpoint = "/.avom-snapshots"
+snapshot_on_mutation = false
+ai_writable = false
+protected_by_guard = true
+read_only_snapshots = true
+
+[subvolumes."@avom-guard-state"]
+mountpoint = "/var/lib/avom/guard-state"
+snapshot_on_mutation = false
+ai_writable = false
+protected_by_guard = true

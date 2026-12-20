@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
+from avom_os.btrfs import (
+    BtrfsSecurityError,
+    BtrfsSnapshotEngine,
+    load_btrfs_layout,
+    verify_guard_snapshot_isolation,
+)
 from avom_os.image import (
     REQUIRED_SERVICES,
     ImageValidationError,
@@ -122,6 +129,86 @@ class TestKernelPerformanceProfile(unittest.TestCase):
             up.write_text(base_udev + '\nACTION=="add", RUN+="/tmp/pwn.sh"\n', encoding="utf-8")
             with self.assertRaises(KernelProfileError):
                 audit_udev_io_rules(up)
+
+
+class TestBtrfsSnapshotEngine(unittest.TestCase):
+    def _find_guard_bin(self) -> Path | None:
+        env = os.environ.get("AVOM_GUARD_BIN")
+        if env and Path(env).is_file():
+            return Path(env)
+        for cand in (
+            Path("/home/alim/.local/bin/avom-guard"),
+            REPO_ROOT / "guard" / "target" / "x86_64-unknown-linux-musl" / "release" / "avom-guard",
+        ):
+            if cand.is_file():
+                return cand
+        return None
+
+    def test_real_btrfs_layout_and_tamper_rejection(self) -> None:
+        layout_path = REPO_ROOT / "os" / "storage" / "btrfs-layout.toml"
+        layout = load_btrfs_layout(layout_path)
+        self.assertEqual(layout.fs_type, "btrfs")
+        self.assertFalse(layout.subvolumes["@avom-snapshots"].ai_writable)
+        self.assertTrue(layout.subvolumes["@avom-snapshots"].protected_by_guard)
+
+        raw = layout_path.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "btrfs-layout.toml"
+            bad.write_text(
+                raw.replace(
+                    '[subvolumes."@avom-snapshots"]\nmountpoint = "/.avom-snapshots"\nsnapshot_on_mutation = false\nai_writable = false',
+                    '[subvolumes."@avom-snapshots"]\nmountpoint = "/.avom-snapshots"\nsnapshot_on_mutation = false\nai_writable = true',
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(BtrfsSecurityError):
+                load_btrfs_layout(bad)
+
+    def test_atomic_snapshot_rollback_and_ai_protection(self) -> None:
+        layout = load_btrfs_layout(REPO_ROOT / "os" / "storage" / "btrfs-layout.toml")
+        with tempfile.TemporaryDirectory() as tmp:
+            eng = BtrfsSnapshotEngine(Path(tmp) / "btrfs-pool", layout)
+            eng.init_layout()
+            root_sub = eng.subvol_path("@")
+            (root_sub / "etc-os-release").write_text("AVOM_OS=4A\n", encoding="utf-8")
+            (root_sub / "boot-manifest.json").write_text('{"v":1}\n', encoding="utf-8")
+            orig_sha, orig_count = eng.tree_sha256("@")
+
+            snap = eng.create_pre_mutation_snapshot("@", reason="pre-upgrade")
+
+            # Direct mutation on @ without snapshot or while tainted must be blocked
+            with self.assertRaises(BtrfsSecurityError):
+                eng.apply_mutation("@", lambda p: (p / "rogue").write_text("bad"), snapshot_id=None)
+            with self.assertRaises(BtrfsSecurityError):
+                eng.apply_mutation("@", lambda p: (p / "rogue").write_text("bad"), snapshot_id=snap.snapshot_id, tainted=True)
+
+            # Corrupt @ during failed update, then rollback bit-exact
+            def corrupt(p: Path) -> None:
+                (p / "etc-os-release").unlink()
+                (p / "boot-manifest.json").write_text("CORRUPTED\n", encoding="utf-8")
+                (p / "MALWARE_BOOT.sh").write_text("rm -rf /\n", encoding="utf-8")
+
+            res = eng.apply_mutation("@", corrupt, snapshot_id=snap.snapshot_id, tainted=False)
+            self.assertTrue(res["changed"])
+            self.assertNotEqual(res["after_sha256"], orig_sha)
+
+            # AI agent cannot delete snapshot
+            with self.assertRaises(BtrfsSecurityError):
+                eng.delete_snapshot(snap.snapshot_id, actor="ai_agent")
+
+            rb = eng.rollback_to(snap.snapshot_id)
+            self.assertTrue(rb["bit_exact"])
+            self.assertEqual(rb["restored_sha256"], orig_sha)
+            self.assertEqual(rb["file_count"], orig_count)
+            self.assertFalse((eng.subvol_path("@") / "MALWARE_BOOT.sh").exists())
+
+    def test_live_guard_blocks_btrfs_snapshot_tampering(self) -> None:
+        guard_bin = self._find_guard_bin()
+        if guard_bin is None:
+            self.fail("Executable Linux avom-guard binary not found for Btrfs Guard isolation test.")
+        with tempfile.TemporaryDirectory() as tmp:
+            isolation = verify_guard_snapshot_isolation(guard_bin, Path(tmp))
+            self.assertTrue(all(isolation.values()))
 
 
 if __name__ == "__main__":
