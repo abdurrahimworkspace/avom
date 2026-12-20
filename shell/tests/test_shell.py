@@ -11,11 +11,21 @@ SHELL_ROOT = Path(__file__).resolve().parents[1]
 if str(SHELL_ROOT) not in sys.path:
     sys.path.insert(0, str(SHELL_ROOT))
 
+from avom_shell.layout import (  # noqa: E402
+    LayoutMode,
+    LayoutModeController,
+    windows_overlap,
+)
 from avom_shell.theme import (  # noqa: E402
     DEFAULT_PRESET_ID,
     ThemeEngine,
     contrast_ratio,
     validate_hex_color,
+)
+from avom_shell.topbar import (  # noqa: E402
+    ShellTelemetry,
+    build_topbar_summary,
+    render_desktop_preview_svg,
 )
 
 
@@ -52,6 +62,47 @@ class TestThemeEngineAndBranding(unittest.TestCase):
             validate_hex_color("#XYZ123")
         with self.assertRaises(ValueError):
             engine.set_custom_theme(accent_hex="#A78BFA", surface_hex="#090A0C", text_hex="#111111")
+
+
+class TestAdaptiveShellLayoutAndTopBar(unittest.TestCase):
+    def test_floating_tiling_ai_flow_zero_overlap_and_valid_svg_preview(self) -> None:
+        ctrl = LayoutModeController(screen_width=1920, screen_height=1080, topbar_height=36, gap=12)
+        ctrl.add_window("w1", "nvim", "AVOM Guard (sandbox)", role="APP")
+        ctrl.add_window("w2", "kdenlive", "Kdenlive Editor", role="APP")
+        ctrl.add_window("w3", "avom-ai-dock", "AVOM Flow · Core + Broker", role="AI_AGENT")
+
+        wx, wy, ww, wh = ctrl.work_area
+        for mode in (LayoutMode.TILING, LayoutMode.AI_FLOW):
+            ctrl.set_mode(mode)
+            placed = ctrl.compute_layout()
+            self.assertEqual(len(placed), 3)
+            for w in placed:
+                self.assertGreaterEqual(w.x, wx)
+                self.assertGreaterEqual(w.y, wy)
+                self.assertLessEqual(w.x + w.w, wx + ww)
+                self.assertLessEqual(w.y + w.h, wy + wh)
+            for i in range(len(placed)):
+                for j in range(i + 1, len(placed)):
+                    self.assertFalse(windows_overlap(placed[i], placed[j]), msg=f"Overlap in {mode}")
+
+        # AI_FLOW places AI window strictly to the right of user windows
+        ctrl.set_mode(LayoutMode.AI_FLOW)
+        placed_flow = {w.window_id: w for w in ctrl.compute_layout()}
+        self.assertGreater(placed_flow["w3"].x, placed_flow["w1"].x + placed_flow["w1"].w)
+
+        ctrl.set_mode(LayoutMode.FLOATING)
+        placed_float = ctrl.compute_layout()
+        self.assertEqual(len(placed_float), 3)
+
+        engine = ThemeEngine()
+        telemetry = ShellTelemetry(active_mode=LayoutMode.AI_FLOW.value, theme_name=engine.current.name)
+        summary = build_topbar_summary(engine.current, telemetry)
+        self.assertEqual(summary["brand"], "AVOM")
+        self.assertEqual(summary["accent"], "#A78BFA")
+
+        svg = render_desktop_preview_svg(ctrl, engine.current, telemetry)
+        root = ET.fromstring(svg)
+        self.assertEqual(root.attrib.get("viewBox"), "0 0 1280 720")
 
 
 if __name__ == "__main__":
