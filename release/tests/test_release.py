@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from avom_release.compliance import ComplianceError, audit_release_readiness
 from avom_release.ota import (
     AtomicOtaUpdater,
     OtaSecurityError,
@@ -171,6 +172,21 @@ class TestAtomicOtaUpdater(unittest.TestCase):
             self.assertEqual(res_rb["restored_sha256"], sha_v020)
             self.assertEqual((root_sub / "etc-avom-version").read_text(encoding="utf-8").strip(), "0.2.0")
             self.assertEqual((root_sub / "kernel.img").read_bytes(), b"AVOM_KERNEL_V020")
+
+
+class TestReleaseComplianceReadiness(unittest.TestCase):
+    def test_real_repo_release_readiness_passes(self) -> None:
+        report = audit_release_readiness(REPO_ROOT)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["license"], "Apache-2.0")
+        self.assertTrue(report["containerfile_license_match"])
+        self.assertTrue(report["key_hygiene"]["passed"])
+
+    def test_missing_or_wrong_license_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            with self.assertRaises(ComplianceError):
+                audit_release_readiness(tdir)
 
 
 if __name__ == "__main__":
