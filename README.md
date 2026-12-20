@@ -13,9 +13,10 @@ Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berba
 - [Cetak Biru Teknis AVOM v2.0](docs/AVOM_BLUEPRINT_v2.md)
 - [Roadmap Libur 2 Bulan (4 Sprint)](docs/ROADMAP_2MONTHS.md) — Jira Board: `abdurrahimworkspace.atlassian.net` (`AVOM`)
 - [Roadmap Fase 4: Immutable OS, Kernel Tuning, Compat & Red-Team](docs/ROADMAP_FASE4.md) — **Fase 4 Selesai 100% (`AVOM-61` & `AVOM-62` Done) · Lanjut Fase 5**
-- [Kurikulum AVOM Academy (30% Teori / 70% Praktik)](curriculum/README.md) — **Modul 01–07 Tersedia**
+- [Kurikulum AVOM Academy (30% Teori / 70% Praktik)](curriculum/README.md) — **Modul 01–08 Lengkap Tersedia**
 - [Identitas Visual & Logo Resmi (`Varian A Architectural` × `Astral Violet`)](design/brand/BRAND_IDENTITY.md)
 - [Aturan Rekayasa, Dokumen & Git](docs/ENGINEERING_RULES.md)
+- [Lisensi Apache-2.0](LICENSE) · [Kebijakan Merek (`TRADEMARK.md`)](TRADEMARK.md) · [Kebijakan Keamanan (`SECURITY.md`)](SECURITY.md) · [Strategi Open-Core & Komersialisasi](docs/OPEN_CORE_COMMERCIAL_STRATEGY.md)
 
 ## Komponen Aktif Saat Ini
 - **`guard/` — AVOM Guard v0.2 (Rust murni, nol dependensi crate eksternal):**
@@ -30,6 +31,8 @@ Repositori resmi untuk merancang dan membangun **AVOM OS**: sistem operasi berba
   - *ThemeEngine* (`Astral Violet` resmi + warna hex kustom bebas user + WCAG), *LayoutModeController* (**Floating / Tiling / AI Flow**), *Top Bar* & desktop SVG, serta *Prompt-to-Theme Engine* deklaratif anti-injeksi.
 - **`os/` — AVOM OS System Foundation (Fase 4A & 4B / `avom_os/`):**
   - *Immutable Bootc Containerfile* + unit `systemd` ber-hardening ketat (`User=avom-agent`, `ProtectSystem=strict`, `CapabilityBoundingSet=`), profil kernel responsif ala CachyOS (`sysctl`, `zram zstd`, `udev` I/O), skema Btrfs terlindung `avom-guard`, pipeline **UEFI ISO (`os/iso/`)**, profil **Compat Proton/Wine/Kreator (`os/compat/`)** anti-cheat & Anti-Lag, manajemen driver **GPU/Wayland (`os/drivers/`)**, dan audit **Full Red-Team 10 vektor**.
+- **`release/` — Infrastruktur Rilis, Signing, OTA, & Komersialisasi (Fase 5 / `avom_release/`):**
+  - Penandatanganan manifest **Ed25519** & sertifikat **UEFI Secure Boot MOK (`RSA-4096`)** lewat OpenSSL 3.0, mesin **Atomic A/B OTA** anti-downgrade & *auto-rollback* Btrfs, pemindai anti-leak kunci privat, dan auditor kesiapan legal **Apache-2.0 / Trademark / Security**.
 
 ## Build & Uji Cepat
 
@@ -53,4 +56,5 @@ bash tests/sprint3_broker_demo.sh /tmp/avom-guard
 bash tests/sprint4_shell_demo.sh /tmp/avom-guard
 bash tests/sprint5_os_demo.sh /tmp/avom-guard
 bash tests/sprint6_compat_redteam_demo.sh /tmp/avom-guard
+bash tests/sprint7_release_demo.sh
 ```

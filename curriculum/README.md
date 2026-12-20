@@ -20,7 +20,7 @@ Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap mod
 | **Modul 05** | Fase 3 | AVOM Shell, Compositor Adaptif, & Mesin Tema AI Custom | `shell/avom_shell/` (Custom Hex, Floating/Tiling/AI Flow, Prompt-to-Theme) | **TERSEDIA** |
 | **Modul 06** | Fase 4A | Boot Process, Kernel Tuning ala CachyOS, Btrfs, & Immutable Image | `os/` (`Containerfile` `bootc`, `systemd` hardened, kernel profile, Btrfs, ISO stage) | **TERSEDIA** |
 | **Modul 07** | Fase 4B | Kompatibilitas Aplikasi, Gaming (Proton/Wine), Driver, & Red-Teaming | `os/compat/` + `os/drivers/` + 10-vektor `redteam-audit` lintas 5 lapisan | **TERSEDIA** |
-| **Modul 08** | Fase 5 | OTA Atomic Update, Code Signing, Lisensi Open-Core, & Komersialisasi | Infrastruktur rilis, Secure Boot, legal/merek, model bisnis | Terjadwal |
+| **Modul 08** | Fase 5 | OTA Atomic Update, Code Signing, Lisensi Open-Core, & Komersialisasi | `release/` (OpenSSL Ed25519, RSA-4096 MOK, OTA A/B Btrfs rollback, Apache-2.0) | **TERSEDIA** |
 
 ---
 
@@ -29,7 +29,7 @@ Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap mod
    - **Terminal 1 · PowerShell (Windows):** Khusus perintah Rust (`cargo test`, `cargo build`), Git (`commit`/`push`), dan ekspor dokumen `.docx` (`C:\Users\abdurrahim\.gemini\antigravity\scratch\avom`). Toolchain `cargo` terpasang di Windows, **bukan** di WSL2.
    - **Terminal 2 · WSL2 Ubuntu:** Khusus menjalankan binary Linux `avom-guard`, uji batas kernel (`Landlock`, `NetNS`, `rlimit`), MCP proxy, dan `avom_core` (`/mnt/c/Users/abdurrahim/.gemini/antigravity/scratch/avom`).
 2. **Baca Bagian Teori (30%):** Pahami arsitektur, batas keamanan, dan cara kerja kernel yang dipakai.
-3. **Kerjakan Semua Lab (70%):** Setiap lab di Modul 01–07 mencantumkan **Tujuan Praktikum**, **Terminal & Folder Kerja**, **Langkah Kerja**, **Output yang Harus Muncul**, dan **Troubleshooting Cepat**. Jangan pindah langkah sebelum output yang kamu lihat cocok.
+3. **Kerjakan Semua Lab (70%):** Setiap lab di Modul 01–08 mencantumkan **Tujuan Praktikum**, **Terminal & Folder Kerja**, **Langkah Kerja**, **Output yang Harus Muncul**, dan **Troubleshooting Cepat**. Jangan pindah langkah sebelum output yang kamu lihat cocok.
 4. **Wajib Lolos Kriteria Kelulusan:** Jangan melompat ke modul berikutnya sebelum seluruh checklist di akhir modul terbukti berjalan di terminal.
 
 ## Dokumen Saat Ini
@@ -40,3 +40,4 @@ Kurikulum ini dirancang paralel dengan pembangunan nyata **AVOM OS**. Setiap mod
 - [Modul 05: AVOM Shell, Compositor Adaptif, & Mesin Tema AI Custom](modul-05-avom-shell-dan-tema-ai.md)
 - [Modul 06: Boot Process, Kernel Tuning, Btrfs, & Immutable OS Image](modul-06-boot-kernel-btrfs-dan-immutable-os.md)
 - [Modul 07: Kompatibilitas Aplikasi/Gaming, Driver GPU, & Full Red-Teaming](modul-07-kompatibilitas-gaming-driver-dan-redteam.md)
+- [Modul 08: OTA Atomic Update, Code Signing, Secure Boot, & Komersialisasi](modul-08-ota-signing-secureboot-dan-komersialisasi.md)
