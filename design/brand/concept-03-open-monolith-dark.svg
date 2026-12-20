@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <!-- Concept 03: Open Monolith — Open-source auditable ring (never black-box) & vital core spark -->
+  <path
+    d="M408.2 305.4 A160 160 0 1 1 363.1 137.1"
+    stroke="#F5F5F3"
+    stroke-width="38"
+    stroke-linecap="butt"
+  />
+  <path
+    d="M256 184 C266 238 274 246 328 256 C274 266 266 274 256 328 C246 274 238 266 184 256 C238 246 246 238 256 184 Z"
+    fill="#D4AF6A"
+  />
+</svg>

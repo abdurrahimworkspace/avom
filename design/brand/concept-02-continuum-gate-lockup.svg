@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" fill="none">
+  <!-- Concept 02 Lockup: Continuum Gate -->
+  <g transform="translate(48, 36) scale(0.328125)">
+    <path d="M116 222L256 82L396 222H342L256 136L170 222H116Z" fill="#F5F5F3" />
+    <rect x="180" y="244" width="152" height="24" rx="12" fill="#D4AF6A" />
+    <path d="M116 290H170L256 376L342 290H396L256 430L116 290Z" fill="#F5F5F3" />
+  </g>
+  <line x1="256" y1="68" x2="256" y2="172" stroke="#F5F5F3" stroke-opacity="0.22" stroke-width="2" />
+  <text
+    x="308"
+    y="130"
+    fill="#F5F5F3"
+    font-family="'Space Grotesk', 'Inter', 'Segoe UI', system-ui, sans-serif"
+    font-size="68"
+    font-weight="700"
+    letter-spacing="26"
+  >AVOM</text>
+  <text
+    x="312"
+    y="166"
+    fill="#8E95A2"
+    font-family="'Inter', 'Segoe UI', system-ui, sans-serif"
+    font-size="14"
+    font-weight="500"
+    letter-spacing="8"
+  >AUTONOMOUS OPERATING SYSTEM</text>
+</svg>

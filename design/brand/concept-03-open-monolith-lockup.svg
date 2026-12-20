@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" fill="none">
+  <!-- Concept 03 Lockup: Open Monolith -->
+  <g transform="translate(48, 36) scale(0.328125)">
+    <path d="M408.2 305.4 A160 160 0 1 1 363.1 137.1" stroke="#F5F5F3" stroke-width="38" stroke-linecap="butt" />
+    <path d="M256 184 C266 238 274 246 328 256 C274 266 266 274 256 328 C246 274 238 266 184 256 C238 246 246 238 256 184 Z" fill="#D4AF6A" />
+  </g>
+  <line x1="256" y1="68" x2="256" y2="172" stroke="#F5F5F3" stroke-opacity="0.22" stroke-width="2" />
+  <text
+    x="308"
+    y="130"
+    fill="#F5F5F3"
+    font-family="'Space Grotesk', 'Inter', 'Segoe UI', system-ui, sans-serif"
+    font-size="68"
+    font-weight="700"
+    letter-spacing="26"
+  >AVOM</text>
+  <text
+    x="312"
+    y="166"
+    fill="#8E95A2"
+    font-family="'Inter', 'Segoe UI', system-ui, sans-serif"
+    font-size="14"
+    font-weight="500"
+    letter-spacing="8"
+  >AUTONOMOUS OPERATING SYSTEM</text>
+</svg>
