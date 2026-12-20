@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+from avom_release.ota import (
+    AtomicOtaUpdater,
+    OtaSecurityError,
+    create_signed_ota_bundle,
+    load_ota_config,
+)
 from avom_release.signing import (
     SigningError,
     audit_repo_key_hygiene,
@@ -78,6 +85,92 @@ class TestCodeSigningAndSecureBoot(unittest.TestCase):
             bad_pol.write_text(raw_pol.replace("min_rsa_mok_bits = 4096", "min_rsa_mok_bits = 2048"), encoding="utf-8")
             with self.assertRaises(SigningError):
                 load_signing_policy(bad_pol)
+
+
+class TestAtomicOtaUpdater(unittest.TestCase):
+    def test_ota_upgrade_security_blocks_and_auto_rollback(self) -> None:
+        os_dir = str(REPO_ROOT / "os")
+        if os_dir not in sys.path:
+            sys.path.insert(0, os_dir)
+        from avom_os.btrfs import BtrfsSnapshotEngine, load_btrfs_layout
+
+        ota_cfg = load_ota_config(REPO_ROOT / "release" / "ota-channels.toml")
+        layout = load_btrfs_layout(REPO_ROOT / "os" / "storage" / "btrfs-layout.toml")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            priv, pub = generate_ed25519_keypair(tdir / "ota-keys")
+            eng = BtrfsSnapshotEngine(tdir / "btrfs-pool", layout)
+            eng.init_layout()
+            root_sub = eng.subvol_path("@")
+            (root_sub / "etc-avom-version").write_text("0.1.0\n", encoding="utf-8")
+            (root_sub / "kernel.img").write_bytes(b"AVOM_KERNEL_V010")
+
+            updater = AtomicOtaUpdater(eng, ota_cfg, trusted_pubkey=pub)
+
+            # (a) Valid signed upgrade 0.1.0 -> 0.2.0
+            b_020 = tdir / "bundle-0.2.0"
+            create_signed_ota_bundle(
+                b_020,
+                version="0.2.0",
+                channel="stable",
+                payload_files={"kernel.img": b"AVOM_KERNEL_V020"},
+                private_key=priv,
+            )
+            res_ok = updater.apply_update(b_020, current_version="0.1.0", actor="human_l3", health_check=lambda p: True)
+            self.assertEqual(res_ok["status"], "COMMITTED")
+            self.assertEqual(res_ok["active_version"], "0.2.0")
+            sha_v020, _ = eng.tree_sha256("@")
+
+            # (b) AI without L3 human rejected
+            b_030 = tdir / "bundle-0.3.0"
+            create_signed_ota_bundle(
+                b_030,
+                version="0.3.0",
+                channel="stable",
+                payload_files={"kernel.img": b"AVOM_KERNEL_V030_BAD"},
+                private_key=priv,
+            )
+            with self.assertRaises(OtaSecurityError):
+                updater.apply_update(b_030, current_version="0.2.0", actor="ai_agent")
+
+            # (c1) Tampered manifest rejected
+            b_tamper_m = tdir / "bundle-tamper-manifest"
+            shutil.copytree(b_030, b_tamper_m)
+            (b_tamper_m / "manifest.json").write_text(
+                (b_tamper_m / "manifest.json").read_text(encoding="utf-8").replace("0.3.0", "0.3.1"),
+                encoding="utf-8",
+            )
+            with self.assertRaises(OtaSecurityError):
+                updater.apply_update(b_tamper_m, current_version="0.2.0", actor="human_l3")
+
+            # (c2) Tampered payload rejected
+            b_tamper_p = tdir / "bundle-tamper-payload"
+            shutil.copytree(b_030, b_tamper_p)
+            (b_tamper_p / "payload" / "kernel.img").write_bytes(b"EVIL_KERNEL")
+            with self.assertRaises(OtaSecurityError):
+                updater.apply_update(b_tamper_p, current_version="0.2.0", actor="human_l3")
+
+            # (d) Downgrade 0.1.0 over 0.2.0 rejected
+            b_down = tdir / "bundle-0.1.0"
+            create_signed_ota_bundle(
+                b_down,
+                version="0.1.0",
+                channel="stable",
+                payload_files={"kernel.img": b"AVOM_KERNEL_V010"},
+                private_key=priv,
+            )
+            with self.assertRaises(OtaSecurityError):
+                updater.apply_update(b_down, current_version="0.2.0", actor="human_l3")
+
+            # (e) Failed health check on 0.3.0 automatically rolls back bit-exact to 0.2.0
+            res_rb = updater.apply_update(b_030, current_version="0.2.0", actor="human_l3", health_check=lambda p: False)
+            self.assertEqual(res_rb["status"], "ROLLED_BACK")
+            self.assertEqual(res_rb["active_version"], "0.2.0")
+            self.assertTrue(res_rb["restored_bit_exact"])
+            self.assertEqual(res_rb["restored_sha256"], sha_v020)
+            self.assertEqual((root_sub / "etc-avom-version").read_text(encoding="utf-8").strip(), "0.2.0")
+            self.assertEqual((root_sub / "kernel.img").read_bytes(), b"AVOM_KERNEL_V020")
 
 
 if __name__ == "__main__":

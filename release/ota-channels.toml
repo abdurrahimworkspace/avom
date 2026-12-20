@@ -1,0 +1,18 @@
+# AVOM OS Atomic A/B OTA Channels & Security Policy (Fase 5 / Sprint 7)
+
+[policy]
+require_ed25519_signature = true
+block_downgrade = true
+require_btrfs_pre_update_snapshot = true
+auto_rollback_on_healthcheck_failure = true
+ai_can_trigger_ota_without_l3_human = false
+
+[channels.stable]
+channel = "stable"
+min_version = "0.1.0"
+rollout_percentage = 100
+
+[channels.beta]
+channel = "beta"
+min_version = "0.1.0"
+rollout_percentage = 25
