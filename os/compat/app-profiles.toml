@@ -1,0 +1,71 @@
+# AVOM OS Application & Gaming Sandbox Profiles (Fase 4B / Sprint 6)
+# Disalin ke /usr/share/avom/compat/app-profiles.toml
+
+[runtime]
+isolated_prefix_root = "/var/lib/avom/compat/prefixes"
+
+[runtime.proton_env]
+PROTON_ENABLE_WAYLAND = "1"
+DXVK_STATE_CACHE = "1"
+WINEFSYNC = "1"
+
+[policy]
+block_ai_on_online_anticheat = true
+require_isolated_wineprefix = true
+block_host_home_mount = true
+trigger_core_antilag_on_launch = true
+
+[apps.hollow_knight_local]
+category = "game_singleplayer"
+runner = "proton"
+process_name = "hollow_knight"
+network = "isolated"
+anti_cheat = "none"
+ai_automation_allowed = true
+heavy_workload = true
+vulkan_required = true
+description = "Game single-player offline via Proton/DXVK dalam Wineprefix terisolasi."
+
+[apps.valorant_anticheat]
+category = "game_online_competitive"
+runner = "windows_kernel_anticheat"
+process_name = "valorant"
+network = "online"
+anti_cheat = "kernel_vanguard"
+ai_automation_allowed = false
+heavy_workload = true
+vulkan_required = false
+description = "Memerlukan driver ring-0 kernel anti-cheat Windows; tidak didukung di Linux dan AI diblokir permanen."
+
+[apps.kdenlive_native]
+category = "creator_video"
+runner = "native_linux"
+process_name = "kdenlive"
+network = "isolated"
+anti_cheat = "none"
+ai_automation_allowed = true
+heavy_workload = true
+vulkan_required = false
+description = "Video editor native Linux dengan isolasi direktori proyek."
+
+[apps.davinci_resolve_native]
+category = "creator_video"
+runner = "native_linux"
+process_name = "resolve"
+network = "isolated"
+anti_cheat = "none"
+ai_automation_allowed = true
+heavy_workload = true
+vulkan_required = true
+description = "Color grading & video rendering native Linux akselerasi GPU."
+
+[apps.capcut_web_sandbox]
+category = "creator_video"
+runner = "web_sandbox"
+process_name = "capcut-web"
+network = "allowlist_only"
+anti_cheat = "none"
+ai_automation_allowed = true
+heavy_workload = false
+vulkan_required = false
+description = "CapCut dijalankan lewat sesi browser terisolasi (tanpa versi desktop Linux resmi); dilarang saat sesi tainted."
