@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -23,6 +26,12 @@ from avom_broker.display import (  # noqa: E402
     VirtualDisplaySession,
     detect_vmsvga_environment,
     probe_display_environment,
+)
+from avom_broker.input_broker import (  # noqa: E402
+    VirtualInputBroker,
+    WindowTarget,
+    probe_input_backends,
+    resolve_guard_binary,
 )
 
 
@@ -111,6 +120,103 @@ class TestFrameCapture(unittest.TestCase):
             reader.deactivate("done")
             with self.assertRaises(CaptureInactiveError):
                 reader.capture_frame(now=11.0)
+
+
+class TestVirtualInputBrokerAndFocusGuard(unittest.TestCase):
+    def test_focus_guard_blocks_sensitive_and_outside_windows_and_audits_via_guard(self) -> None:
+        info = probe_input_backends()
+        self.assertIn("recommended_backend", info)
+
+        guard_bin = resolve_guard_binary()
+        with tempfile.TemporaryDirectory(prefix="avom-input-ws-") as tmp_root:
+            ws = Path(tmp_root) / "ws"
+            state = Path(tmp_root) / "state"
+            ws.mkdir()
+            state.mkdir()
+            if guard_bin is not None:
+                init_p = subprocess.run(
+                    [str(guard_bin), "init", "--workspace", str(ws), "--state-dir", str(state)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                self.assertEqual(init_p.returncode, 0, msg=init_p.stderr)
+
+            with VirtualDisplaySession(width=640, height=360) as session:
+                broker = VirtualInputBroker(
+                    session,
+                    guard_bin=guard_bin,
+                    workspace=ws if guard_bin else None,
+                    state_dir=state if guard_bin else None,
+                )
+                sandbox_win = WindowTarget(
+                    window_id="win-edit",
+                    app_id="kdenlive",
+                    title="Timeline Editor",
+                    output_socket=session.socket_name,
+                    is_sandboxed=True,
+                )
+                keepass_win = WindowTarget(
+                    window_id="win-vault",
+                    app_id="org.keepassxc.KeePassXC",
+                    title="KeePassXC - Master Vault",
+                    output_socket=session.socket_name,
+                    is_sandboxed=True,
+                )
+                outside_win = WindowTarget(
+                    window_id="win-host",
+                    app_id="firefox",
+                    title="Primary Browser",
+                    output_socket="wayland-0",
+                    is_sandboxed=False,
+                )
+                l3_overlay = WindowTarget(
+                    window_id="l3-gate",
+                    app_id="avom-l3-gate",
+                    title="Confirm L3",
+                    output_socket=session.socket_name,
+                    is_sandboxed=False,
+                    layer_role="SECURE_ATTENTION_L3",
+                )
+
+                # 1. Legitimate sandbox GUI click + text succeeds (and audited by real avom-guard)
+                ok_click = broker.inject_pointer_click(120, 90, sandbox_win, sandbox_win)
+                self.assertTrue(ok_click.allowed, msg=ok_click.reason)
+                self.assertEqual(ok_click.exit_code, 0)
+                if guard_bin is not None:
+                    self.assertTrue(ok_click.guard_audited)
+
+                ok_key = broker.inject_key_text("render_clip()", sandbox_win, sandbox_win)
+                self.assertTrue(ok_key.allowed)
+
+                # 2. KeePassXC sensitive focus MUST be denied
+                bad_sens = broker.inject_key_text("hunter2", keepass_win, keepass_win)
+                self.assertFalse(bad_sens.allowed)
+                self.assertEqual(bad_sens.exit_code, 126)
+
+                # 3. Focus drifted to KeePassXC while targeting sandbox MUST be denied
+                bad_drift = broker.inject_pointer_click(120, 90, sandbox_win, keepass_win)
+                self.assertFalse(bad_drift.allowed)
+                self.assertEqual(bad_drift.exit_code, 126)
+
+                # 4. Outside-sandbox window MUST be denied
+                bad_out = broker.inject_pointer_click(10, 10, outside_win, outside_win)
+                self.assertFalse(bad_out.allowed)
+                self.assertEqual(bad_out.exit_code, 126)
+
+                # 5. L3 overlay MUST be denied
+                bad_l3 = broker.inject_pointer_click(200, 200, sandbox_win, l3_overlay)
+                self.assertFalse(bad_l3.allowed)
+                self.assertEqual(bad_l3.exit_code, 126)
+
+            if guard_bin is not None:
+                ver_p = subprocess.run(
+                    [str(guard_bin), "audit", "verify", "--state-dir", str(state)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                self.assertEqual(ver_p.returncode, 0, msg=ver_p.stdout + ver_p.stderr)
 
 
 if __name__ == "__main__":
