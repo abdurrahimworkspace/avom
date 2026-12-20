@@ -40,6 +40,8 @@ COPY os/kernel/99-avom-performance.conf /usr/lib/sysctl.d/99-avom-performance.co
 COPY os/kernel/zram-generator.conf /usr/lib/systemd/zram-generator.conf
 COPY os/kernel/60-avom-io-scheduler.rules /usr/lib/udev/rules.d/60-avom-io-scheduler.rules
 COPY os/storage/btrfs-layout.toml /usr/share/avom/storage/btrfs-layout.toml
+COPY os/compat/ /usr/share/avom/compat/
+COPY os/drivers/ /usr/share/avom/drivers/
 
 # Service units systemd dengan hardening ketat
 COPY os/systemd/avom-core.service /usr/lib/systemd/system/avom-core.service

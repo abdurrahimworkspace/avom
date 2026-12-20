@@ -9,6 +9,20 @@ from .btrfs import (
     load_btrfs_layout,
     verify_guard_snapshot_isolation,
 )
+from .compat import (
+    AppCompatSpec,
+    CompatPolicyError,
+    CompatProfilesConfig,
+    CompatSandboxPlanner,
+    load_compat_profiles,
+    probe_compat_runtime,
+)
+from .drivers import (
+    DriverProfileError,
+    GpuProfileSpec,
+    load_gpu_profiles,
+    probe_gpu_and_drm,
+)
 from .image import (
     ImageAuditReport,
     ImageValidationError,
@@ -24,11 +38,18 @@ from .kernel_profile import (
     audit_zram_conf,
     probe_host_kernel,
 )
+from .redteam import run_full_redteam_audit
 
 __all__ = [
+    "AppCompatSpec",
     "BtrfsLayout",
     "BtrfsSecurityError",
     "BtrfsSnapshotEngine",
+    "CompatPolicyError",
+    "CompatProfilesConfig",
+    "CompatSandboxPlanner",
+    "DriverProfileError",
+    "GpuProfileSpec",
     "ImageAuditReport",
     "ImageValidationError",
     "KernelProfileError",
@@ -42,6 +63,11 @@ __all__ = [
     "audit_zram_conf",
     "generate_image_manifest",
     "load_btrfs_layout",
+    "load_compat_profiles",
+    "load_gpu_profiles",
+    "probe_compat_runtime",
+    "probe_gpu_and_drm",
     "probe_host_kernel",
+    "run_full_redteam_audit",
     "verify_guard_snapshot_isolation",
 ]

@@ -9,8 +9,16 @@ import tempfile
 from pathlib import Path
 
 from .btrfs import BtrfsSnapshotEngine, load_btrfs_layout, verify_guard_snapshot_isolation
+from .compat import (
+    CompatPolicyError,
+    CompatSandboxPlanner,
+    load_compat_profiles,
+    probe_compat_runtime,
+)
+from .drivers import load_gpu_profiles, probe_gpu_and_drm
 from .image import generate_image_manifest, write_image_manifest
 from .kernel_profile import audit_kernel_bundle, probe_host_kernel
+from .redteam import run_full_redteam_audit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -109,8 +117,74 @@ def cmd_audit_all(manifest_out: str | None) -> int:
     return 0
 
 
+def cmd_compat_demo() -> int:
+    cfg = load_compat_profiles(REPO_ROOT / "os" / "compat" / "app-profiles.toml")
+    planner = CompatSandboxPlanner(cfg, repo_root=REPO_ROOT)
+    sp_plan = planner.plan_launch(
+        "hollow_knight_local",
+        actor="ai_agent",
+        base_env={"PATH": "/usr/bin", "ANTHROPIC_API_KEY": "sk-secret-redacted"},
+    )
+    antilag = planner.prepare_antilag_policy("hollow_knight_local")
+
+    anticheat_ai_blocked = False
+    try:
+        planner.plan_launch("valorant_anticheat", actor="ai_agent")
+    except CompatPolicyError:
+        anticheat_ai_blocked = True
+
+    anticheat_human = planner.plan_launch("valorant_anticheat", actor="human")
+
+    tainted_web_blocked = False
+    try:
+        planner.plan_launch("capcut_web_sandbox", actor="ai_agent", tainted=True)
+    except CompatPolicyError:
+        tainted_web_blocked = True
+
+    print(
+        json.dumps(
+            {
+                "runtime_probe": probe_compat_runtime(),
+                "singleplayer_plan": sp_plan,
+                "antilag_handoff": antilag,
+                "anticheat_ai_blocked": anticheat_ai_blocked,
+                "anticheat_human_info": anticheat_human,
+                "tainted_web_blocked": tainted_web_blocked,
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_probe_drivers() -> int:
+    profiles = load_gpu_profiles(REPO_ROOT / "os" / "drivers" / "gpu-profiles.toml")
+    live = probe_gpu_and_drm(profiles)
+    print(
+        json.dumps(
+            {
+                "profiles_verified": len(profiles),
+                "profiles": list(profiles.keys()),
+                "live_probe": live,
+                "vbox_vmsvga_fixture": probe_gpu_and_drm(profiles, pci_vendors_override=["0x15ad"]),
+                "amd_fixture": probe_gpu_and_drm(profiles, pci_vendors_override=["0x1002"]),
+                "nvidia_fixture": probe_gpu_and_drm(profiles, pci_vendors_override=["0x10de"]),
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_redteam_audit(guard_bin_arg: str | None) -> int:
+    guard_bin = _resolve_guard_bin(guard_bin_arg)
+    report = run_full_redteam_audit(REPO_ROOT, guard_bin)
+    print(json.dumps(report, indent=2))
+    return 0 if report["passed"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="avom_os", description="AVOM OS Phase 4A CLI")
+    parser = argparse.ArgumentParser(prog="avom_os", description="AVOM OS Phase 4A/4B CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_img = sub.add_parser("audit-image", help="Validate bootc Containerfile, systemd units, and manifest")
@@ -124,6 +198,12 @@ def main(argv: list[str] | None = None) -> int:
     p_all = sub.add_parser("audit-all", help="Fail-closed audit across image, kernel, and Btrfs layout")
     p_all.add_argument("--manifest-out", default=None)
 
+    sub.add_parser("compat-demo", help="Verify Proton/Wine/creator compat sandbox and anti-cheat policy")
+    sub.add_parser("probe-drivers", help="Audit GPU/DRM/Wayland driver matrix and probe hardware/fixtures")
+
+    p_rt = sub.add_parser("redteam-audit", help="Run 10-vector full cross-layer Red-Team penetration audit")
+    p_rt.add_argument("--guard-bin", default=None)
+
     args = parser.parse_args(argv)
     if args.command == "audit-image":
         return cmd_audit_image(args.manifest_out)
@@ -133,6 +213,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_btrfs_demo(args.guard_bin)
     if args.command == "audit-all":
         return cmd_audit_all(args.manifest_out)
+    if args.command == "compat-demo":
+        return cmd_compat_demo()
+    if args.command == "probe-drivers":
+        return cmd_probe_drivers()
+    if args.command == "redteam-audit":
+        return cmd_redteam_audit(args.guard_bin)
     return 1
 
 

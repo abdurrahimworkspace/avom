@@ -51,7 +51,7 @@ fi
 
 STAGE_DIR="$OUT_DIR/iso-root"
 rm -rf "$STAGE_DIR"
-mkdir -p "$STAGE_DIR/EFI/BOOT" "$STAGE_DIR/boot/grub" "$STAGE_DIR/avom/bin" "$STAGE_DIR/avom/os/systemd" "$STAGE_DIR/avom/os/kernel" "$STAGE_DIR/avom/os/storage" "$STAGE_DIR/avom/brand/official"
+mkdir -p "$STAGE_DIR/EFI/BOOT" "$STAGE_DIR/boot/grub" "$STAGE_DIR/avom/bin" "$STAGE_DIR/avom/os/systemd" "$STAGE_DIR/avom/os/kernel" "$STAGE_DIR/avom/os/storage" "$STAGE_DIR/avom/os/compat" "$STAGE_DIR/avom/os/drivers" "$STAGE_DIR/avom/brand/official"
 
 echo "[1/4] Auditing Containerfile, systemd, kernel, and Btrfs layout (fail-closed)..."
 PYTHONPATH="$REPO_ROOT/os" python3 -m avom_os audit-all --manifest-out "$STAGE_DIR/avom/build-manifest.json"
@@ -63,6 +63,8 @@ cp "$REPO_ROOT/os/Containerfile" "$STAGE_DIR/avom/os/Containerfile"
 cp "$REPO_ROOT/os/systemd/"*.service "$STAGE_DIR/avom/os/systemd/"
 cp "$REPO_ROOT/os/kernel/"* "$STAGE_DIR/avom/os/kernel/"
 cp "$REPO_ROOT/os/storage/btrfs-layout.toml" "$STAGE_DIR/avom/os/storage/btrfs-layout.toml"
+cp "$REPO_ROOT/os/compat/"* "$STAGE_DIR/avom/os/compat/"
+cp "$REPO_ROOT/os/drivers/"* "$STAGE_DIR/avom/os/drivers/"
 cp "$REPO_ROOT/design/brand/avom-tokens.tokens.json" "$STAGE_DIR/avom/brand/avom-tokens.tokens.json"
 cp "$REPO_ROOT/design/brand/official/avom-continuum-architectural-dark.svg" "$STAGE_DIR/avom/brand/official/"
 cp "$REPO_ROOT/design/brand/official/avom-continuum-micro-dark.svg" "$STAGE_DIR/avom/brand/official/"
