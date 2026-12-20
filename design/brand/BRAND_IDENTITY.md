@@ -3,7 +3,8 @@
 > *Simple, quiet, sovereign, auditable.*  
 > Berakar dari **aevom** (Latin Kuno untuk *aevum*: era baru, waktu tanpa putus, dan daya hidup/*vital force*).
 
-**Arah Terpilih Saat Ini:** **`02. Continuum Gate`** di atas **`Obsidian Dark (#090A0C)`** dengan aksen **`Champagne Titanium (#D4AF6A)`**.
+**Logo Resmi Terkunci:** **`02. Continuum Gate — Sovereign Crest Edition`**  
+**Palet Utama:** **`Obsidian Dark (#090A0C)`** + **`Champagne Titanium (#D4AF6A)`**
 
 ---
 
@@ -11,74 +12,65 @@
 
 Sebagian besar proyek OS dan AI modern terjebak pada klise neon cyberpunk berlebihan atau ikon robot/otak pasaran. **AVOM OS mengambil arah *Quiet Sovereign Luxury*:**
 
-1. **Ketenangan Berwibawa:** Permukaan gelap matte (`Obsidian Void`), garis pembatas tipis `1px` (`Titanium Hairline`), dan rasio ruang kosong yang lega.
-2. **Keamanan yang Terasa Tanpa Menakut-nakuti:** Hanya 2–3 primitif geometris murni per lambang, memisahkan sekaligus menyatukan kecerdasan AI (*Core*) dan batas keamanan deterministik (*Guard*).
-3. **Skalabilitas Sempurna (`16px` – `4K`):** Semua lambang dirancang pada kanvas `512×512` tanpa ornamen rapuh agar tetap tajam dari ikon taskbar `16×16` hingga *boot splash* dan dokumen cetak **hitam-transparan `.docx`**.
+1. **Ketenangan Berwibawa:** Permukaan gelap matte (`Obsidian Void`), garis pembatas tipis `1px` (`Titanium Hairline`), dan ruang kosong lega.
+2. **Keamanan yang Terlihat Tanpa Menakut-nakuti:** Dua chevron **A** (naik) dan **V** (turun) membentuk gerbang waktu *aevom*, dipisahkan oleh garis horizon **Ring-0** dengan **mahkota kecil berfaset 6-sisi (*Sovereign Crest*)** di pusatnya — melambangkan AVOM Guard yang menjaga inti kecerdasan otonom tepat di titik temu antara AI dan Kernel.
+3. **Tiga Tingkatan Optik (*Responsive Optical Tiers*):** Karena ornamentasi detail pada emblem akan pecah jika sekadar diperkecil mentah-mentah ke `16×16 px`, logo resmi dipecah ke tiga file vektor sesuai ukuran tampilnya.
 
 ---
 
-## 2. Enam Konsep Logo Utama (18 Vektor SVG)
+## 2. Logo Resmi: Continuum Gate — Sovereign Crest Edition
+
+| Varian Optik | Kapan Dipakai | Karakter Geometri | File Vektor Resmi |
+| :--- | :--- | :--- | :--- |
+| **Varian A · Architectural** *(Default)* | UI Desktop standar, README GitHub, lockup brand, dokumen umum | Chevron padat presisi (`42px`), garis Ring-0 `5px`, crest 6-faset diameter ~68px (~13% kanvas) | [Dark](official/avom-continuum-architectural-dark.svg) · [Mono](official/avom-continuum-architectural-mono.svg) · [Lockup Dark](official/avom-continuum-lockup-dark.svg) · [Lockup Mono](official/avom-continuum-lockup-mono.svg) |
+| **Varian B · Ultra-Fine Haute** | *Boot Splash*, wallpaper 4K, presentasi hero (paling dekat sketsa asli) | Garis chevron hairline `11px`, garis Ring-0 `3.5px`, crest mungil berjarak lega | [Dark](official/avom-continuum-haute-dark.svg) · [Mono](official/avom-continuum-haute-mono.svg) |
+| **Varian C · Micro-Icon** | Icon taskbar Wayland `16px–24px` & favicon | Chevron tebal, garis `12px`, dan crest 6-sinar optik disederhanakan agar tetap tajam di `16px` | [Dark](official/avom-continuum-micro-dark.svg) · [Mono](official/avom-continuum-micro-mono.svg) |
+
+---
+
+## 3. Arsip Enam Konsep Logo Utama (18 Vektor SVG Induk)
 
 | Konsep | Bentuk Geometris | Filosofi & Keterwakilan OS | Risiko Kemiripan Merek | File Vektor SVG |
 | :--- | :--- | :--- | :--- | :--- |
-| **01. Aevom Apex** | Monolit **A** terpancung presisi di puncak + bola inti melayang | Arsitektur Guard yang kokoh melindungi inti AI hidup tanpa menyentuh dinding batas | **Sedang** *(Kombinasi A + titik populer di logo tech/startup; kemiripan umum tinggi secara bentuk dasar)* | [Dark](concept-01-aevom-apex-dark.svg) · [Mono](concept-01-aevom-apex-mono.svg) · [Lockup](concept-01-aevom-apex-lockup.svg) |
-| **02. Continuum Gate ★** | Chevron **A** naik & **V** turun membentuk jam pasir + **gerbang horizontal Ring-0** | Pilihan utama: waktu *aevom* tak putus & gerbang keras Ring-0 antara AI Core dan kernel | **Rendah–Sedang** *(Simpel & ikonik; kunci rasio sudut 45° + celah 68px + pill bar Ring-0 agar makin khas)* | [Dark](concept-02-continuum-gate-dark.svg) · [Mono](concept-02-continuum-gate-mono.svg) · [Lockup](concept-02-continuum-gate-lockup.svg) |
-| **03. Open Monolith (v2)** | Cincin terbuka diagonal **-45°** + **Split Sovereign Core** (2 segitiga presisi) | Open-source auditable (bukan *black-box*) & Dual-LLM Quarantine terbelah diagonal | **Rendah** *(Diperbarui dari versi v1 bintang 4-sisi supaya jauh dari logo Gemini / AI sparkle umum)* | [Dark](concept-03-open-monolith-dark.svg) · [Mono](concept-03-open-monolith-mono.svg) · [Lockup](concept-03-open-monolith-lockup.svg) |
-| **04. Sovereign Rings** | Portal segi-delapan terbuka (**Ring 3**) + inti oktagon (**Ring 0**) + **Keystone** bawah | Peta langsung privilege rings CPU & gerbang L3 *Hardware-Only Keystone* | **Sangat Rendah** *(Arsitektural spesifik OS, sangat jarang dipakai di brand OS/AI umum)* | [Dark](concept-04-sovereign-rings-dark.svg) · [Mono](concept-04-sovereign-rings-mono.svg) · [Lockup](concept-04-sovereign-rings-lockup.svg) |
-| **05. Aevom Sundial** | Kubah cakrawala abadi + **Gnomon meridian** miring + bola zenit | Menerjemahkan akar kata Latin *aevom* ke instrumen waktu & orientasi hidup | **Sangat Rendah** *(Terinspirasi astrolabe/jam matahari Swiss; sangat distingtif di kategori OS)* | [Dark](concept-05-aevom-sundial-dark.svg) · [Mono](concept-05-aevom-sundial-mono.svg) · [Lockup](concept-05-aevom-sundial-lockup.svg) |
-| **06. Tri-Pillar AV** | 3 pilar miring berjarak presisi (simetri putar 180°) membentuk **A+V** menyatu | 3 Pilar AVOM (**Shell · Core · Guard**) berdiri sejajar dalam satu monogram dinamis | **Sangat Rendah** *(Siluet monogram A/V negatif unik dengan kemiringan 1:4 terukur)* | [Dark](concept-06-tri-pillar-av-dark.svg) · [Mono](concept-06-tri-pillar-av-mono.svg) · [Lockup](concept-06-tri-pillar-av-lockup.svg) |
+| **01. Aevom Apex** | Monolit **A** terpancung presisi di puncak + bola inti melayang | Arsitektur Guard kokoh melindungi inti AI hidup tanpa menyentuh dinding batas | **Sedang** *(Kombinasi A + titik umum di logo startup/distro)* | [Dark](concept-01-aevom-apex-dark.svg) · [Mono](concept-01-aevom-apex-mono.svg) · [Lockup](concept-01-aevom-apex-lockup.svg) |
+| **02. Continuum Gate ★** | Chevron **A/V** + garis horizontal **Ring-0** + **Sovereign Crest 6-faset kecil** | **Logo Terpilih:** aliran *aevom* tak putus & gerbang Ring-0 Guard berstempel mahkota inti | **Sangat Rendah** *(Penambahan crest 6-faset khusus di garis ekuator membuat siluet jauh lebih khas dibanding chevron polos)* | [Dark](concept-02-continuum-gate-dark.svg) · [Mono](concept-02-continuum-gate-mono.svg) · [Lockup](concept-02-continuum-gate-lockup.svg) |
+| **03. Open Monolith (v2)** | Cincin terbuka diagonal **-45°** + **Split Sovereign Core** (2 segitiga) | Open-source auditable (bukan *black-box*) & Dual-LLM Quarantine terbelah diagonal | **Rendah** *(Diperbarui dari bintang 4-sisi supaya jauh dari Gemini)* | [Dark](concept-03-open-monolith-dark.svg) · [Mono](concept-03-open-monolith-mono.svg) · [Lockup](concept-03-open-monolith-lockup.svg) |
+| **04. Sovereign Rings** | Portal segi-delapan terbuka (**Ring 3**) + inti (**Ring 0**) + **Keystone** | Peta privilege rings CPU & gerbang L3 *Hardware-Only Keystone* | **Sangat Rendah** *(Sangat spesifik arsitektur OS)* | [Dark](concept-04-sovereign-rings-dark.svg) · [Mono](concept-04-sovereign-rings-mono.svg) · [Lockup](concept-04-sovereign-rings-lockup.svg) |
+| **05. Aevom Sundial** | Kubah cakrawala abadi + **Gnomon meridian** + bola zenit | Menerjemahkan akar kata *aevom* ke instrumen waktu ala horologi Swiss | **Sangat Rendah** *(Khas horologi, minim benturan dengan logo tech/OS)* | [Dark](concept-05-aevom-sundial-dark.svg) · [Mono](concept-05-aevom-sundial-mono.svg) · [Lockup](concept-05-aevom-sundial-lockup.svg) |
+| **06. Tri-Pillar AV** | 3 pilar miring simetri putar 180° membentuk **A+V** menyatu | 3 Pilar AVOM (**Shell · Core · Guard**) dalam satu monogram geometris | **Sangat Rendah** *(Monogram 3-pilar bernilai HAKI figuratif tinggi)* | [Dark](concept-06-tri-pillar-av-dark.svg) · [Mono](concept-06-tri-pillar-av-mono.svg) · [Lockup](concept-06-tri-pillar-av-lockup.svg) |
 
 ---
 
-## 3. Enam Variasi Palet Warna (Siap Tema AVOM Shell)
+## 4. Enam Variasi Palet Warna (Siap Tema AVOM Shell)
 
-Token lengkap tersedia di [avom-tokens.tokens.json](avom-tokens.tokens.json) (format standar W3C Design Tokens, siap impor ke Figma Variables):
+Token lengkap tersedia di [avom-tokens.tokens.json](avom-tokens.tokens.json) (format W3C Design Tokens, siap impor Figma Variables):
 
 | # | Nama Palet | Latar (*Surface*) | Aksen (*Accent*) | Nuansa & Kecocokan |
 | :--- | :--- | :--- | :--- | :--- |
-| **1** | **Obsidian × Champagne Titanium ★** | `#090A0C` | `#D4AF6A` | Default terpilih — mewah tenang, hangat, berwibawa ala arloji mekanik Swiss |
-| **2** | **Obsidian × Glacier Frost** | `#090A0C` | `#7DD3FC` | Tajam, presisi, bernuansa Wayland & teknik sistem ala CachyOS modern bersih |
-| **3** | **Obsidian × Pure Monolith** | `#090A0C` | `#F5F5F3` | Monokrom murni terinspirasi Dieter Rams & Nothing OS; fokus 100% pada isi |
-| **4** | **Midnight Slate × Sovereign Emerald** | `#0B1012` | `#34D399` | Identitas keamanan *verified* (`AVOM Guard`) yang hidup namun tetap gelap elegan |
-| **5** | **Deep Carbon × Bronze Copper** | `#0E0C0B` | `#D98A5C` | Hangat, maskulin, nuansa tembaga teranodisasi di atas karbon |
-| **6** | **Abyssal Indigo × Astral Violet** | `#0A0B12` | `#A78BFA` | Nuansa kecerdasan otonom modern dengan kontras lembut & elegan |
-
-### Varian Terang & Dokumen Resmi
-- **Alabaster Light:** Surface `#F5F5F3`, Ink `#090A0C`
-- **DOCX Hitam-Transparan:** Menggunakan file `*-mono.svg` dengan warna tunggal **`#000000` murni di atas latar transparan**.
-- **Token Semantik Khusus Guard:** Safe `#34D399` · Attention/L3 `#F59E0B` · Deny/Taint `#EF4444` *(khusus indikator keamanan, bukan dekorasi)*.
+| **1** | **Obsidian × Champagne Titanium ★** | `#090A0C` | `#D4AF6A` | Default terpilih — mewah tenang, hangat, berwibawa |
+| **2** | **Obsidian × Glacier Frost** | `#090A0C` | `#7DD3FC` | Tajam, presisi, bernuansa Wayland modern |
+| **3** | **Obsidian × Pure Monolith** | `#090A0C` | `#F5F5F3` | Monokrom murni ala Dieter Rams / Nothing OS |
+| **4** | **Midnight Slate × Sovereign Emerald** | `#0B1012` | `#34D399` | Nuansa keamanan *verified* (`AVOM Guard`) |
+| **5** | **Deep Carbon × Bronze Copper** | `#0E0C0B` | `#D98A5C` | Hangat & industrial ala tembaga teranodisasi |
+| **6** | **Abyssal Indigo × Astral Violet** | `#0A0B12` | `#A78BFA` | Nuansa kecerdasan otonom modern lembut |
 
 ---
 
-## 4. Audit Risiko Kemiripan & HAKI / Merek (Jujur & Praktis)
+## 5. Audit Risiko Kemiripan & HAKI / Merek (Jujur & Praktis)
 
-> **Disclaimer Jujur:** Tidak ada AI maupun desainer yang bisa menjamin *"100% pasti mustahil dituntut"* hanya dari pembuatan desain tanpa penelusuran hukum resmi di kantor merek. Bagian ini adalah **audit kejujuran teknis & langkah mitigasi nyata** sebelum AVOM dirilis ke publik atau dikomersialkan.
+> **Disclaimer Jujur:** Tidak ada AI maupun desainer yang bisa menjamin *"100% pasti tidak dituntut"* hanya dari gambar—kepastian hukum membutuhkan pencarian resmi di kantor merek. Namun, seluruh 26 SVG di `design/brand/` dibuat manual dari geometri matematis orisinal.
 
-### 4.1 Audit Bentuk Visual (Keenam Logo)
-- **Alasan Konsep 03 Diperbarui ke v2:** Di versi awal, Konsep 03 memakai bintang 4-sisi melengkung di tengah lingkaran. Di pasar AI saat ini, bentuk bintang 4-sisi terlalu sering dipakai (termasuk Google Gemini dan ikon generik "AI Spark"). Menggantinya menjadi **Split Sovereign Core** (dua segitiga terpisah diagonal) langsung menurunkan risiko kemiripan visual secara drastis sekaligus memperkuat cerita *Dual-LLM*.
-- **Catatan Khusus `02. Continuum Gate` (Pilihanmu):** Secara geometri murni lebih orisinal dibanding A+lingkaran (`01`), namun karena berbasis chevron bersih (simpel & minim primitif), saat dipakai sebagai logo resmi sebaiknya pertahankan rasio khasnya (sudut 45°, potongan kaki datar horizontal, jarak celah 68 unit, dan bar Ring-0 kapsul `rx=12`). Alternatif berisiko tuntutan visual paling rendah bila ingin benar-benar unik tanpa celah: **`04. Sovereign Rings`**, **`05. Aevom Sundial`**, atau **`06. Tri-Pillar AV`**.
-
-### 4.2 Audit Nama Merek (*Wordmark* `AVOM`)
-Dari pengecekan web publik saat ini:
-- **`Avoma` (avoma.com):** Produk SaaS AI meeting assistant yang aktif di kelas perangkat lunak (Kelas Nice 9 / 42). Secara ejaan berbeda 1 huruf akhir (`AVOM` vs `Avoma`), tetapi secara **kemiripan bunyi (*phonetic similarity*)** di kelas perangkat lunak/AI ini **wajib dicek ke konsultan HAKI** sebelum rilis komersial global.
-- **`AVOM` (Autonomous Vehicle Operations Manager):** Akronim deskriptif di industri kendaraan otonom, bukan sistem operasi desktop.
-- **`Avon`:** Merek kosmetik global (Kelas 3), umumnya beda kelas barang/jasa dengan OS & software (Kelas 9 / 42), namun tetap hindari gaya tulisan atau warna yang identik.
-
-### 4.3 Daftar Periksa Wajib Sebelum Rilis Publik / Komersial
-1. **Cari di Database Merek Resmi (Kelas 9 & 42 — Software / OS / SaaS):**
-   - Indonesia: **PDKI DJKI** (`pdki-indonesia.dgip.go.id`) — cek kata `"AVOM"` dan logo visual.
-   - Internasional: **WIPO Global Brand Database** & **USPTO** (fokus Kelas 9 & 42).
-2. **Reverse Image Search Visual:** Ekspor PNG hitam-putih ukuran `512×512` lalu uji di Google Lens / TinEye untuk memastikan tidak ada kemiripan kebetulan dengan ikon perusahaan aktif.
-3. **Simpan Bukti Orisinalitas (*Prior Art*):** Seluruh SVG ditulis langsung dari skrip geometri tangan pertama dan dicatat tanggalnya di riwayat commit GitHub (`https://github.com/abdurrahimworkspace/avom`).
+1. **Mengapa Update `Continuum Gate — Sovereign Crest` Jauh Lebih Aman dari Sengketa:**
+   - Pada versi sebelumnya, `02. Continuum Gate` memakai bar kapsul polos di tengah dua chevron (tingkat keunikan **Rendah–Sedang**). Dengan menambahkan **crest 6-faset mikro berproporsi khusus** tepat di atas garis horizon **Ring-0** di dalam gerbang chevron A/V, kombinasi siluet ini naik menjadi **Sangat Rendah risiko kemiripan visual**.
+2. **Audit Nama Kata (`AVOM`):**
+   - Ada merek aktif **`Avoma`** (AI meeting assistant SaaS, Kelas 9/42) yang hanya terpaut 1 huruf di belakang `AVOM`, serta akronim **`AVOM`** (*Autonomous Vehicle Operations Manager*) dan **`Avon`** (kosmetik, beda kelas).
+3. **Wajib Dilakukan Sebelum Rilis Komersial / Jual:**
+   - Cek **PDKI DJKI Indonesia**, **WIPO Global Brand Database**, dan **USPTO (Kelas Nice 9 & 42)** untuk kata `AVOM` dan gambar figuratifnya.
+   - Uji *reverse image search* (Google Lens / TinEye) dengan ekspor PNG hitam-putih `512×512` dari Varian A/B.
+   - Pertahankan riwayat commit GitHub (`https://github.com/abdurrahimworkspace/avom`) sebagai bukti tanggal penciptaan orisinal (*prior art*).
 
 ---
 
-## 5. Status File Figma (`EthicAdvidsor`)
+## 6. Impor ke Figma (`EthicAdvidsor`)
 
-Pada saat sesi pembuatan langsung ke Figma dijalankan (`team::1616749552835920097` / **EthicAdvidsor**), koneksi MCP Figma (`https://mcp.figma.com/mcp`) mengalami putus koneksi TCP jarak jauh (*connection forcibly closed by remote host*).  
-
-Sambil menunggu koneksi MCP Figma pulih (atau kapan pun kamu membuka aplikasi Figma sekarang), seluruh aset sudah siap impor 10 detik:
-1. Buka tim **EthicAdvidsor** di Figma → buat/buka file Design baru.
-2. **Drag-and-drop** folder `design/brand/*.svg` langsung ke kanvas Figma (semua tetap 100% vektor editable!).
-3. Impor [avom-tokens.tokens.json](avom-tokens.tokens.json) ke Figma Variables (atau pakai panduan warna Bagian 3).
-4. Begitu koneksi `mcp.figma.com` normal kembali, aku juga bisa langsung mendorong seluruh halaman + mockup **AVOM Shell** otomatis ke tim `EthicAdvidsor`.
+Seluruh file siap pakai di `design/brand/official/` (serta 18 file di `design/brand/`). Karena endpoint MCP `https://mcp.figma.com/mcp` saat ini memutus koneksi TCP/IPv6 dari jaringan lokal, kamu dapat langsung drag-and-drop folder `design/brand/official/*.svg` dan impor [avom-tokens.tokens.json](avom-tokens.tokens.json) ke tim **EthicAdvidsor** dalam 10 detik, atau meminta push otomatis ulang begitu koneksi MCP Figma pulih.
