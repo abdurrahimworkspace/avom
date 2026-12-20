@@ -33,3 +33,8 @@ Thumbs.db
 desktop.ini
 .vscode/
 ~$*.docx
+
+# Local ISO & VM test artifacts
+dist/
+*.iso
+*.iso.sha256
