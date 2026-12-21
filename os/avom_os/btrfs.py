@@ -334,6 +334,10 @@ def verify_guard_snapshot_isolation(guard_bin: Path, tmp_root: Path) -> dict:
     )
     if init_proc.returncode != 0:
         raise BtrfsSecurityError(f"avom-guard init failed: {init_proc.stderr or init_proc.stdout}")
+    (gs / "avom.toml").write_text(
+        '[policy]\ndefault_level = "L0"\nmax_level = "L2"\nallow_net = false\n',
+        encoding="utf-8",
+    )
 
     py_bin = "/usr/bin/python3" if Path("/usr/bin/python3").is_file() else sys.executable
     attack_code = f"""

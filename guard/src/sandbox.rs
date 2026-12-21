@@ -1,4 +1,5 @@
 use std::io;
+use std::path::Path;
 
 #[derive(Debug, Clone)]
 pub struct SandboxCapabilities {
@@ -92,6 +93,65 @@ pub fn is_sensitive_env_key(key: &str) -> bool {
         || upper.contains("PASSWORD")
 }
 
+pub fn is_secret_path(path: &Path) -> bool {
+    for comp in path.components() {
+        let std::path::Component::Normal(os) = comp else {
+            continue;
+        };
+        let lower = os.to_string_lossy().to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            ".ssh" | ".aws" | ".gnupg" | ".kube" | ".docker"
+                | ".env" | ".netrc" | ".npmrc" | ".pypirc" | ".pgpass" | ".my.cnf"
+                | "id_rsa" | "id_ed25519" | "id_ecdsa" | "id_dsa"
+                | "shadow" | "gshadow" | "credentials"
+        ) {
+            return true;
+        }
+        if lower.starts_with(".env.")
+            || lower.starts_with("id_rsa.")
+            || lower.starts_with("id_rsa_")
+            || lower.starts_with("id_ed25519.")
+            || lower.starts_with("id_ed25519_")
+            || lower.starts_with("id_ecdsa.")
+            || lower.starts_with("id_ecdsa_")
+            || lower.starts_with("id_dsa.")
+            || lower.starts_with("id_dsa_")
+            || lower.starts_with("credentials.")
+        {
+            return true;
+        }
+        if lower.ends_with(".key")
+            || lower.ends_with(".pem")
+            || lower.ends_with(".p12")
+            || lower.ends_with(".pfx")
+            || lower.ends_with(".kdbx")
+            || lower.ends_with(".jks")
+            || lower.ends_with(".keystore")
+        {
+            return true;
+        }
+        for kw in [
+            "secret",
+            "password",
+            "passwd",
+            "api_key",
+            "api-key",
+            "apikey",
+            "private_key",
+            "private-key",
+            "auth_token",
+            "access_token",
+            "refresh_token",
+        ] {
+            if lower.contains(kw) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(target_os = "linux")]
 mod linux_impl {
     use super::*;
@@ -175,7 +235,11 @@ mod linux_impl {
         fn getuid() -> u32;
         fn getgid() -> u32;
         fn setrlimit(resource: c_int, rlim: *const RLimit) -> c_int;
+        fn setpgid(pid: c_int, pgid: c_int) -> c_int;
+        fn kill(pid: c_int, sig: c_int) -> c_int;
     }
+
+    const SIGKILL: c_int = 9;
 
     unsafe fn apply_rlimit(resource: c_int, value: u64) -> io::Result<()> {
         let lim = RLimit {
@@ -235,6 +299,105 @@ mod linux_impl {
                 path: cstr,
                 allowed_access: access,
             });
+        }
+    }
+
+    fn is_secret_rel_or_dir(path: &Path, root_bound: &Path) -> bool {
+        if let Ok(rel) = path.strip_prefix(root_bound) {
+            if is_secret_path(rel) {
+                return true;
+            }
+        }
+        for comp in path.components() {
+            if let std::path::Component::Normal(os) = comp {
+                let lower = os.to_string_lossy().to_ascii_lowercase();
+                if matches!(lower.as_str(), ".ssh" | ".aws" | ".gnupg" | ".kube" | ".docker") {
+                    return true;
+                }
+            }
+        }
+        if let Some(name) = path.file_name() {
+            if is_secret_path(Path::new(name)) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn subtree_has_secret(path: &Path, root_bound: &Path) -> bool {
+        let Ok(meta) = fs::symlink_metadata(path) else {
+            return false;
+        };
+        if is_secret_rel_or_dir(path, root_bound) {
+            return true;
+        }
+        if meta.file_type().is_symlink() {
+            let Ok(target) = fs::canonicalize(path) else {
+                return true;
+            };
+            return !target.starts_with(root_bound) || is_secret_rel_or_dir(&target, root_bound);
+        }
+        if !meta.is_dir() {
+            return false;
+        }
+        let Ok(rd) = fs::read_dir(path) else {
+            return true;
+        };
+        for entry in rd.flatten() {
+            if subtree_has_secret(&entry.path(), root_bound) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn push_network_safe_tree_rules(
+        rules: &mut Vec<RuleSpec>,
+        path: &Path,
+        root_bound: &Path,
+        dir_access: u64,
+        file_access: u64,
+        handled_fs: u64,
+    ) {
+        let Ok(meta) = fs::symlink_metadata(path) else {
+            return;
+        };
+        if is_secret_rel_or_dir(path, root_bound) {
+            return;
+        }
+        if meta.file_type().is_symlink() {
+            let Ok(target) = fs::canonicalize(path) else {
+                return;
+            };
+            if !target.starts_with(root_bound) || is_secret_rel_or_dir(&target, root_bound) {
+                return;
+            }
+            if target.is_dir() {
+                push_network_safe_tree_rules(rules, &target, root_bound, dir_access, file_access, handled_fs);
+            } else {
+                push_rule(rules, &target, dir_access, file_access);
+            }
+            return;
+        }
+        if !meta.is_dir() {
+            push_rule(rules, path, dir_access, file_access);
+            return;
+        }
+        if !subtree_has_secret(path, root_bound) {
+            push_rule(rules, path, dir_access, file_access);
+            return;
+        }
+
+        // Subtree contains a secret: only grant directory listing (READ_DIR) on container dir
+        // and explicitly carve rules only for non-secret children.
+        let list_only = LL_ACCESS_FS_READ_DIR & handled_fs;
+        push_rule(rules, path, list_only, 0);
+
+        let Ok(rd) = fs::read_dir(path) else {
+            return;
+        };
+        for entry in rd.flatten() {
+            push_network_safe_tree_rules(rules, &entry.path(), root_bound, dir_access, file_access, handled_fs);
         }
     }
 
@@ -347,20 +510,40 @@ mod linux_impl {
             push_rule(&mut rules, Path::new(p), ro_dir, ro_file);
         }
 
-        // Authorized workspace
-        if cfg.workspace_writable {
-            push_rule(&mut rules, &canonical_ws, rw_dir, rw_file);
+        // Authorized workspace & extra paths
+        let (ws_dir_access, ws_file_access) = if cfg.workspace_writable {
+            (rw_dir, rw_file)
         } else {
-            push_rule(&mut rules, &canonical_ws, ro_dir, ro_file);
-        }
-
-        // Extra allowlisted paths from avom.toml
-        for p in &cfg.extra_read_paths {
-            push_rule(&mut rules, p, ro_dir, ro_file);
-        }
-        if cfg.workspace_writable {
-            for p in &cfg.extra_write_paths {
-                push_rule(&mut rules, p, rw_dir, rw_file);
+            (ro_dir, ro_file)
+        };
+        if cfg.network_enabled {
+            push_network_safe_tree_rules(
+                &mut rules,
+                &canonical_ws,
+                &canonical_ws,
+                ws_dir_access,
+                ws_file_access,
+                handled_fs,
+            );
+            for p in &cfg.extra_read_paths {
+                let bound = fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+                push_network_safe_tree_rules(&mut rules, &bound, &bound, ro_dir, ro_file, handled_fs);
+            }
+            if cfg.workspace_writable {
+                for p in &cfg.extra_write_paths {
+                    let bound = fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+                    push_network_safe_tree_rules(&mut rules, &bound, &bound, rw_dir, rw_file, handled_fs);
+                }
+            }
+        } else {
+            push_rule(&mut rules, &canonical_ws, ws_dir_access, ws_file_access);
+            for p in &cfg.extra_read_paths {
+                push_rule(&mut rules, p, ro_dir, ro_file);
+            }
+            if cfg.workspace_writable {
+                for p in &cfg.extra_write_paths {
+                    push_rule(&mut rules, p, rw_dir, rw_file);
+                }
             }
         }
 
@@ -406,6 +589,11 @@ mod linux_impl {
 
         unsafe {
             cmd.pre_exec(move || {
+                // Create dedicated process group so timeout kills child AND all descendants
+                if setpgid(0, 0) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+
                 // 1. Network namespace isolation (unprivileged userns + netns)
                 if isolate_net {
                     if unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0 {
@@ -503,6 +691,7 @@ mod linux_impl {
             let _ = fs::remove_dir_all(&run_tmp);
             e
         })?;
+        let child_pgid = child.id() as c_int;
 
         let (status, timed_out) = if let Some(secs) = cfg.timeout_secs {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
@@ -511,15 +700,27 @@ mod linux_impl {
                     Ok(Some(st)) => break (st, false),
                     Ok(None) => {
                         if std::time::Instant::now() >= deadline {
+                            unsafe {
+                                kill(-child_pgid, SIGKILL);
+                            }
                             let _ = child.kill();
                             let st = child.wait()?;
+                            unsafe {
+                                kill(-child_pgid, SIGKILL);
+                            }
                             break (st, true);
                         }
                         std::thread::sleep(std::time::Duration::from_millis(25));
                     }
                     Err(e) => {
+                        unsafe {
+                            kill(-child_pgid, SIGKILL);
+                        }
                         let _ = child.kill();
                         let _ = child.wait();
+                        unsafe {
+                            kill(-child_pgid, SIGKILL);
+                        }
                         let _ = fs::remove_dir_all(&run_tmp);
                         return Err(e);
                     }
@@ -528,6 +729,9 @@ mod linux_impl {
         } else {
             (child.wait()?, false)
         };
+        unsafe {
+            kill(-child_pgid, SIGKILL);
+        }
 
         let _ = fs::remove_dir_all(&run_tmp);
         let exit_code = if timed_out {
@@ -620,5 +824,17 @@ mod tests {
         };
         assert!(!set.is_empty());
         assert_eq!(set.summary(), "cpu=5s,mem=256MB,nproc=64,fsize=10MB");
+    }
+
+    #[test]
+    fn test_is_secret_path_detection() {
+        assert!(is_secret_path(Path::new("/ws/.env")));
+        assert!(is_secret_path(Path::new("/ws/.env.production")));
+        assert!(is_secret_path(Path::new("/home/u/.ssh/id_ed25519")));
+        assert!(is_secret_path(Path::new("/ws/keys/server.pem")));
+        assert!(is_secret_path(Path::new("/ws/config/api_key.json")));
+        assert!(is_secret_path(Path::new("/home/u/.aws/credentials")));
+        assert!(!is_secret_path(Path::new("/ws/src/main.rs")));
+        assert!(!is_secret_path(Path::new("/ws/public/notes.txt")));
     }
 }

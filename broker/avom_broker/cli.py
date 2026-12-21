@@ -106,6 +106,10 @@ def cmd_attack_l3_demo(guard_bin: str | None) -> int:
         )
         if init_p.returncode != 0:
             raise RuntimeError(init_p.stderr)
+        (state / "avom.toml").write_text(
+            '[policy]\ndefault_level = "L0"\nmax_level = "L3"\nallow_net = false\n',
+            encoding="utf-8",
+        )
 
         l3_cmd = ["/bin/rm", str(target_file)]
         prompt = gate.open_prompt("Delete old_artifact.tmp (L3)", l3_cmd, ws)

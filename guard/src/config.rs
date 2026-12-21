@@ -13,6 +13,7 @@ pub const MAX_FILE_MB: u64 = 10240;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AvomConfig {
     pub default_level: Option<ActionLevel>,
+    pub max_level: Option<ActionLevel>,
     pub allow_net: bool,
     pub deny_commands: Vec<String>,
     pub timeout_secs: Option<u64>,
@@ -22,6 +23,15 @@ pub struct AvomConfig {
     pub max_file_mb: Option<u64>,
     pub allow_read: Vec<PathBuf>,
     pub allow_write: Vec<PathBuf>,
+}
+
+impl AvomConfig {
+    /// Fail-closed ceiling when no avom.toml exists: read-only L1 maximum, network OFF.
+    pub fn effective_max_level(&self) -> ActionLevel {
+        self.max_level
+            .or(self.default_level)
+            .unwrap_or(ActionLevel::L1)
+    }
 }
 
 fn strip_comment_outside_quotes(line: &str) -> String {
@@ -265,6 +275,10 @@ pub fn parse_toml_str(src: &str) -> Result<AvomConfig, String> {
                 let s = parse_toml_string(val)?;
                 cfg.default_level = Some(ActionLevel::from_str(&s)?);
             }
+            "policy.max_level" => {
+                let s = parse_toml_string(val)?;
+                cfg.max_level = Some(ActionLevel::from_str(&s)?);
+            }
             "policy.allow_net" => {
                 cfg.allow_net = parse_toml_bool(val)?;
             }
@@ -314,7 +328,7 @@ fn is_path_absolute_cross_platform(p: &Path) -> bool {
     s.starts_with('/')
 }
 
-fn normalize_path_lexical(p: &Path) -> Result<PathBuf, String> {
+pub fn normalize_path_lexical(p: &Path) -> Result<PathBuf, String> {
     // Reject any '..' traversal before resolving symlinks or ancestors
     for comp in p.components() {
         if matches!(comp, Component::ParentDir) {
@@ -421,6 +435,54 @@ fn validate_extra_path(p: &Path, norm_state: &Path) -> Result<(), String> {
         ));
     }
 
+    if crate::sandbox::is_secret_path(&norm) {
+        return Err(format!(
+            "Path '{}' points to a secret/credential file or directory and cannot be exposed in avom.toml.",
+            p.display()
+        ));
+    }
+
+    Ok(())
+}
+
+pub fn validate_workspace_state_isolation(workspace: &Path, state_dir: &Path) -> Result<(), String> {
+    let norm_ws = normalize_path_lexical(workspace)?;
+    let norm_state = normalize_path_lexical(state_dir)?;
+
+    if norm_state == norm_ws {
+        return Err(format!(
+            "state-dir '{}' cannot be the same directory as workspace '{}'.",
+            norm_state.display(),
+            norm_ws.display()
+        ));
+    }
+    if norm_state.starts_with(&norm_ws) {
+        return Err(format!(
+            "state-dir '{}' cannot reside inside workspace '{}': AI sandbox would control its own policy/snapshots/audit log.",
+            norm_state.display(),
+            norm_ws.display()
+        ));
+    }
+    if norm_ws.starts_with(&norm_state) {
+        return Err(format!(
+            "workspace '{}' cannot reside inside protected state-dir '{}'.",
+            norm_ws.display(),
+            norm_state.display()
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_config_outside_workspace(config_path: &Path, workspace: &Path) -> Result<(), String> {
+    let norm_cfg = normalize_path_lexical(config_path)?;
+    let norm_ws = normalize_path_lexical(workspace)?;
+    if norm_cfg == norm_ws || norm_cfg.starts_with(&norm_ws) {
+        return Err(format!(
+            "Config file '{}' cannot reside inside AI workspace '{}': avom.toml must be human-controlled outside workspace.",
+            norm_cfg.display(),
+            norm_ws.display()
+        ));
+    }
     Ok(())
 }
 
@@ -430,6 +492,21 @@ pub fn validate_config(cfg: &AvomConfig, state_dir: &Path) -> Result<(), String>
             return Err(format!(
                 "default_level in avom.toml cannot be L3 or L4 (got {lvl}; only L0, L1, or L2 allowed)."
             ));
+        }
+    }
+    if let Some(max_lvl) = cfg.max_level {
+        if max_lvl == ActionLevel::L4 {
+            return Err(
+                "max_level in avom.toml cannot be L4 (L4 is permanently forbidden for AI agents)."
+                    .into(),
+            );
+        }
+        if let Some(def_lvl) = cfg.default_level {
+            if def_lvl > max_lvl {
+                return Err(format!(
+                    "default_level ({def_lvl}) cannot exceed max_level ({max_lvl}) in avom.toml."
+                ));
+            }
         }
     }
 
@@ -625,5 +702,43 @@ max_file_mb = 50
                 "expected rejection for: {bad}"
             );
         }
+    }
+
+    #[test]
+    fn test_workspace_state_isolation_and_config_outside_workspace() {
+        let base = std::env::temp_dir().join("avom_iso_test");
+        let ws = base.join("ws");
+        let state = base.join("state");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&ws).unwrap();
+        fs::create_dir_all(&state).unwrap();
+
+        validate_workspace_state_isolation(&ws, &state).unwrap();
+        assert!(validate_workspace_state_isolation(&ws, &ws).is_err());
+        assert!(validate_workspace_state_isolation(&ws, &ws.join(".avom-guard")).is_err());
+        assert!(validate_workspace_state_isolation(&state.join("nested-ws"), &state).is_err());
+
+        assert!(validate_config_outside_workspace(&ws.join("avom.toml"), &ws).is_err());
+        validate_config_outside_workspace(&state.join("avom.toml"), &ws).unwrap();
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_max_level_parsing_validation_and_defaults() {
+        let empty = AvomConfig::default();
+        assert_eq!(empty.effective_max_level(), ActionLevel::L1);
+        assert!(!empty.allow_net);
+
+        let valid = parse_toml_str("[policy]\ndefault_level = \"L1\"\nmax_level = \"L3\"\nallow_net = true\n").unwrap();
+        assert_eq!(valid.max_level, Some(ActionLevel::L3));
+        assert_eq!(valid.effective_max_level(), ActionLevel::L3);
+        validate_config(&valid, Path::new("/tmp/avom-state")).unwrap();
+
+        let l4_max = parse_toml_str("[policy]\nmax_level = \"L4\"\n").unwrap();
+        assert!(validate_config(&l4_max, Path::new("/tmp/avom-state")).is_err());
+
+        let inverted = parse_toml_str("[policy]\ndefault_level = \"L2\"\nmax_level = \"L1\"\n").unwrap();
+        assert!(validate_config(&inverted, Path::new("/tmp/avom-state")).is_err());
     }
 }

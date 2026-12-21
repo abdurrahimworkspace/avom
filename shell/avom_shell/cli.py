@@ -196,6 +196,10 @@ def cmd_prototype_demo(guard_bin_arg: str | None) -> int:
         # 4. Guard Pillar + .avomignore: snapshot excludes heavy ignored paths, restores corrupted source, preserves ignored files
         init_p = subprocess.run([str(guard_bin), "init", "--workspace", str(ws), "--state-dir", str(state)], capture_output=True, text=True)
         assert init_p.returncode == 0, init_p.stderr
+        (state / "avom.toml").write_text(
+            '[policy]\ndefault_level = "L0"\nmax_level = "L2"\nallow_net = false\n',
+            encoding="utf-8",
+        )
 
         corrupt_p = subprocess.run(
             [

@@ -134,6 +134,10 @@ class TestTaintAndQuarantine(unittest.TestCase):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
             )
+            Path(state, "avom.toml").write_text(
+                '[policy]\ndefault_level = "L0"\nmax_level = "L2"\nallow_net = false\n',
+                encoding="utf-8",
+            )
             sess = SessionContext(session_id="sess-live")
             orch = DualLlmOrchestrator(
                 self.router, guard_bin=guard_bin, workspace=ws, state_dir=state

@@ -55,6 +55,123 @@ pub fn audit_log_path(state_dir: &Path) -> PathBuf {
     state_dir.join("audit.jsonl")
 }
 
+pub fn audit_head_path(state_dir: &Path) -> PathBuf {
+    state_dir.join("audit.head")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AuditHead {
+    seq: u64,
+    entry_hash: String,
+    byte_len: u64,
+    head_hash: String,
+}
+
+fn compute_head_hash(seq: u64, entry_hash: &str, byte_len: u64) -> String {
+    sha256_hex(format!("seq={seq};entry_hash={entry_hash};byte_len={byte_len}").as_bytes())
+}
+
+fn serialize_head(head: &AuditHead) -> String {
+    format!(
+        "{{\"seq\":{},\"entry_hash\":{},\"byte_len\":{},\"head_hash\":{}}}",
+        head.seq,
+        escape_json(&head.entry_hash),
+        head.byte_len,
+        escape_json(&head.head_hash)
+    )
+}
+
+fn parse_head(raw: &str) -> Result<AuditHead, String> {
+    let mut p = JsonParser::new(raw.trim());
+    p.expect_byte(b'{')?;
+    let mut seq: Option<u64> = None;
+    let mut entry_hash: Option<String> = None;
+    let mut byte_len: Option<u64> = None;
+    let mut head_hash: Option<String> = None;
+
+    if p.peek() != Some(b'}') {
+        loop {
+            let key = p.parse_string()?;
+            p.expect_byte(b':')?;
+            let val = p.parse_value()?;
+            match key.as_str() {
+                "seq" => match val {
+                    JsonVal::Num(n) => seq = Some(n.parse().map_err(|_| "invalid head seq".to_string())?),
+                    _ => return Err("head seq must be number".into()),
+                },
+                "entry_hash" => match val {
+                    JsonVal::Str(s) => entry_hash = Some(s),
+                    _ => return Err("head entry_hash must be string".into()),
+                },
+                "byte_len" => match val {
+                    JsonVal::Num(n) => byte_len = Some(n.parse().map_err(|_| "invalid head byte_len".to_string())?),
+                    _ => return Err("head byte_len must be number".into()),
+                },
+                "head_hash" => match val {
+                    JsonVal::Str(s) => head_hash = Some(s),
+                    _ => return Err("head head_hash must be string".into()),
+                },
+                other => return Err(format!("unexpected head field '{other}'")),
+            }
+            match p.peek() {
+                Some(b',') => p.pos += 1,
+                Some(b'}') => {
+                    p.pos += 1;
+                    break;
+                }
+                _ => return Err("expected ',' or '}' in audit.head".into()),
+            }
+        }
+    } else {
+        p.pos += 1;
+    }
+
+    p.skip_ws();
+    if p.pos != p.bytes.len() {
+        return Err("trailing characters in audit.head".into());
+    }
+
+    let head = AuditHead {
+        seq: seq.ok_or("missing seq in audit.head")?,
+        entry_hash: entry_hash.ok_or("missing entry_hash in audit.head")?,
+        byte_len: byte_len.ok_or("missing byte_len in audit.head")?,
+        head_hash: head_hash.ok_or("missing head_hash in audit.head")?,
+    };
+    let expected = compute_head_hash(head.seq, &head.entry_hash, head.byte_len);
+    if head.head_hash != expected {
+        return Err("audit.head integrity digest mismatch".into());
+    }
+    Ok(head)
+}
+
+fn write_audit_head(state_dir: &Path, seq: u64, entry_hash: &str, byte_len: u64) -> io::Result<()> {
+    let head = AuditHead {
+        seq,
+        entry_hash: entry_hash.to_string(),
+        byte_len,
+        head_hash: compute_head_hash(seq, entry_hash, byte_len),
+    };
+    let tmp = state_dir.join("audit.head.tmp");
+    let dst = audit_head_path(state_dir);
+    {
+        let mut f = OpenOptions::new().create(true).write(true).truncate(true).open(&tmp)?;
+        writeln!(f, "{}", serialize_head(&head))?;
+        f.sync_data()?;
+    }
+    fs::rename(&tmp, &dst)?;
+    Ok(())
+}
+
+fn has_prior_snapshots(state_dir: &Path) -> bool {
+    let snaps = state_dir.join("snapshots");
+    if !snaps.exists() {
+        return false;
+    }
+    fs::read_dir(&snaps)
+        .map(|mut it| it.next().is_some())
+        .unwrap_or(false)
+}
+
 fn escape_json(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
@@ -127,8 +244,27 @@ fn serialize_entry(entry: &AuditEntry) -> String {
 }
 
 pub fn append_entry(state_dir: &Path, input: AuditEntryInput) -> io::Result<AuditEntry> {
+    append_entry_with_preverified(state_dir, input, false)
+}
+
+pub(crate) fn append_entry_with_preverified(
+    state_dir: &Path,
+    input: AuditEntryInput,
+    allow_fresh_snapshot_init: bool,
+) -> io::Result<AuditEntry> {
     fs::create_dir_all(state_dir)?;
     let path = audit_log_path(state_dir);
+    let head_path = audit_head_path(state_dir);
+
+    if !(allow_fresh_snapshot_init && !path.exists() && !head_path.exists()) {
+        let check = verify_chain(state_dir)?;
+        if !check.valid {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Refusing to append to tampered/truncated audit log: {}", check.message),
+            ));
+        }
+    }
 
     let (prev_seq, prev_hash) = if path.exists() {
         let content = fs::read_to_string(&path)?;
@@ -169,12 +305,59 @@ pub fn append_entry(state_dir: &Path, input: AuditEntryInput) -> io::Result<Audi
     let mut f = OpenOptions::new().create(true).append(true).open(&path)?;
     writeln!(f, "{line}")?;
     f.sync_data()?;
+    let byte_len = fs::metadata(&path)?.len();
+    write_audit_head(state_dir, entry.seq, &entry.entry_hash, byte_len)?;
     Ok(entry)
 }
 
 pub fn verify_chain(state_dir: &Path) -> io::Result<VerifyResult> {
     let path = audit_log_path(state_dir);
+    let head_path = audit_head_path(state_dir);
+
+    let head_opt = if head_path.exists() {
+        let raw_head = match fs::read_to_string(&head_path) {
+            Ok(s) => s,
+            Err(e) => {
+                return Ok(VerifyResult {
+                    valid: false,
+                    total_entries: 0,
+                    failed_line: None,
+                    message: format!("Failed reading audit.head checkpoint: {e}"),
+                });
+            }
+        };
+        match parse_head(&raw_head) {
+            Ok(h) => Some(h),
+            Err(e) => {
+                return Ok(VerifyResult {
+                    valid: false,
+                    total_entries: 0,
+                    failed_line: None,
+                    message: format!("Audit checkpoint audit.head tampered/corrupted: {e}"),
+                });
+            }
+        }
+    } else {
+        None
+    };
+
     if !path.exists() {
+        if head_opt.is_some() {
+            return Ok(VerifyResult {
+                valid: false,
+                total_entries: 0,
+                failed_line: None,
+                message: "Audit log audit.jsonl missing/deleted while audit.head checkpoint exists.".into(),
+            });
+        }
+        if has_prior_snapshots(state_dir) {
+            return Ok(VerifyResult {
+                valid: false,
+                total_entries: 0,
+                failed_line: None,
+                message: "Audit log audit.jsonl missing/deleted while guard snapshot state exists.".into(),
+            });
+        }
         return Ok(VerifyResult {
             valid: true,
             total_entries: 0,
@@ -183,10 +366,32 @@ pub fn verify_chain(state_dir: &Path) -> io::Result<VerifyResult> {
         });
     }
 
-    let content = fs::read_to_string(&path)?;
+    let raw = fs::read(&path)?;
+    if raw.is_empty() {
+        return Ok(VerifyResult {
+            valid: false,
+            total_entries: 0,
+            failed_line: None,
+            message: "Audit log audit.jsonl is empty (0 bytes) — wipe/truncation detected.".into(),
+        });
+    }
+    let content = match String::from_utf8(raw.clone()) {
+        Ok(s) => s,
+        Err(e) => {
+            return Ok(VerifyResult {
+                valid: false,
+                total_entries: 0,
+                failed_line: None,
+                message: format!("Audit log contains non-UTF-8 bytes (possible truncation): {e}"),
+            });
+        }
+    };
+
     let mut expected_seq = 1u64;
     let mut expected_prev_hash = GENESIS_HASH.to_string();
     let mut total = 0usize;
+    let mut last_seq = 0u64;
+    let mut last_hash = GENESIS_HASH.to_string();
 
     for (idx, raw_line) in content.lines().enumerate() {
         let line_no = idx + 1;
@@ -241,8 +446,46 @@ pub fn verify_chain(state_dir: &Path) -> io::Result<VerifyResult> {
             });
         }
 
+        last_seq = entry.seq;
+        last_hash = entry.entry_hash.clone();
         expected_seq += 1;
         expected_prev_hash = entry.entry_hash;
+    }
+
+    if total == 0 {
+        return Ok(VerifyResult {
+            valid: false,
+            total_entries: 0,
+            failed_line: None,
+            message: "Audit log audit.jsonl contains no valid entries — wipe/truncation detected.".into(),
+        });
+    }
+
+    match head_opt {
+        Some(head) => {
+            if last_seq != head.seq || last_hash != head.entry_hash || (raw.len() as u64) != head.byte_len {
+                return Ok(VerifyResult {
+                    valid: false,
+                    total_entries: total,
+                    failed_line: Some(total),
+                    message: format!(
+                        "Audit log truncated or modified relative to audit.head checkpoint (expected seq={} bytes={}, got seq={} bytes={}).",
+                        head.seq,
+                        head.byte_len,
+                        last_seq,
+                        raw.len()
+                    ),
+                });
+            }
+        }
+        None => {
+            return Ok(VerifyResult {
+                valid: false,
+                total_entries: total,
+                failed_line: None,
+                message: "Audit checkpoint audit.head missing while audit.jsonl has entries — possible truncation tampering.".into(),
+            });
+        }
     }
 
     Ok(VerifyResult {
@@ -616,6 +859,50 @@ mod tests {
         let bad = verify_chain(&dir).unwrap();
         assert!(!bad.valid);
         assert_eq!(bad.failed_line, Some(2));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_detects_audit_truncation_emptying_and_deletion() {
+        let dir = std::env::temp_dir().join(format!("avom_audit_trunc_{}", now_epoch_ms()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        append_entry(&dir, sample_input("one")).unwrap();
+        append_entry(&dir, sample_input("two")).unwrap();
+        assert!(verify_chain(&dir).unwrap().valid);
+
+        let path = audit_log_path(&dir);
+        let original = fs::read_to_string(&path).unwrap();
+        let lines: Vec<String> = original.lines().map(|l| l.to_string()).collect();
+
+        // 1. Suffix truncation (remove last line)
+        fs::write(&path, format!("{}\n", lines[0])).unwrap();
+        assert!(!verify_chain(&dir).unwrap().valid);
+        assert!(append_entry(&dir, sample_input("blocked")).is_err());
+
+        // Restore valid 2-line state via fresh subtest dir
+        let dir_empty = dir.join("empty_case");
+        fs::create_dir_all(&dir_empty).unwrap();
+        append_entry(&dir_empty, sample_input("one")).unwrap();
+        fs::write(audit_log_path(&dir_empty), "").unwrap();
+        assert!(!verify_chain(&dir_empty).unwrap().valid);
+        assert!(append_entry(&dir_empty, sample_input("blocked")).is_err());
+
+        // 3. Delete audit.jsonl while audit.head exists
+        let dir_del = dir.join("del_case");
+        fs::create_dir_all(&dir_del).unwrap();
+        append_entry(&dir_del, sample_input("one")).unwrap();
+        fs::remove_file(audit_log_path(&dir_del)).unwrap();
+        assert!(!verify_chain(&dir_del).unwrap().valid);
+
+        // 4. Delete audit.head while audit.jsonl exists
+        let dir_nohead = dir.join("nohead_case");
+        fs::create_dir_all(&dir_nohead).unwrap();
+        append_entry(&dir_nohead, sample_input("one")).unwrap();
+        fs::remove_file(audit_head_path(&dir_nohead)).unwrap();
+        assert!(!verify_chain(&dir_nohead).unwrap().valid);
 
         let _ = fs::remove_dir_all(&dir);
     }

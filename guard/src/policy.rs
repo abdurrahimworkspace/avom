@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::Path;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ActionLevel {
     L0,
     L1,
@@ -65,7 +65,9 @@ impl TaintFlag {
 #[derive(Debug, Clone)]
 pub struct PolicyRequest {
     pub level: ActionLevel,
-    pub allow_net: bool,
+    pub requested_allow_net: bool,
+    pub policy_allow_net: bool,
+    pub policy_max_level: ActionLevel,
     pub taints: Vec<TaintFlag>,
     pub human_approved: bool,
     pub command: Vec<String>,
@@ -153,6 +155,25 @@ pub fn evaluate_policy(req: &PolicyRequest) -> PolicyDecision {
     let has_secret = req.taints.contains(&TaintFlag::Secret);
     let is_tainted = has_untrusted || has_secret;
 
+    if req.level == ActionLevel::L4 {
+        return deny("L4 security/policy modification is permanently forbidden for AI agents.");
+    }
+
+    if req.level > req.policy_max_level {
+        return deny(format!(
+            "Requested level {} exceeds human-configured avom.toml ceiling (max_level={}).",
+            req.level, req.policy_max_level
+        ));
+    }
+
+    if req.requested_allow_net && !req.policy_allow_net {
+        return deny(
+            "Network access (--allow-net) denied: only human-owned avom.toml with allow_net = true may authorize network.",
+        );
+    }
+
+    let allow_net_clean = req.policy_allow_net && !is_tainted;
+
     match req.level {
         ActionLevel::L4 => {
             deny("L4 security/policy modification is permanently forbidden for AI agents.")
@@ -163,7 +184,7 @@ pub fn evaluate_policy(req: &PolicyRequest) -> PolicyDecision {
                     "L3 destructive/sensitive actions are blocked in UNTRUSTED/quarantined sessions to prevent prompt injection escalation.",
                 );
             }
-            if req.allow_net && has_secret {
+            if req.requested_allow_net && has_secret {
                 return deny(
                     "Network access (--allow-net) denied for SECRET-tainted session to prevent data exfiltration.",
                 );
@@ -176,13 +197,17 @@ pub fn evaluate_policy(req: &PolicyRequest) -> PolicyDecision {
             PolicyDecision {
                 allowed: true,
                 workspace_writable: true,
-                network_enabled: req.allow_net,
+                network_enabled: allow_net_clean,
                 auto_snapshot: true,
-                reason: "L3 approved with explicit human confirmation and pre-execution auto-snapshot.".into(),
+                reason: if is_tainted && req.policy_allow_net {
+                    "L3 approved with explicit human confirmation and pre-execution auto-snapshot (network forced OFF due to taint).".into()
+                } else {
+                    "L3 approved with explicit human confirmation and pre-execution auto-snapshot.".into()
+                },
             }
         }
         ActionLevel::L2 => {
-            if req.allow_net && is_tainted {
+            if req.requested_allow_net && is_tainted {
                 return deny(
                     "Network access (--allow-net) denied for tainted session (UNTRUSTED/SECRET) to prevent data exfiltration.",
                 );
@@ -190,7 +215,7 @@ pub fn evaluate_policy(req: &PolicyRequest) -> PolicyDecision {
             PolicyDecision {
                 allowed: true,
                 workspace_writable: true,
-                network_enabled: req.allow_net,
+                network_enabled: allow_net_clean,
                 auto_snapshot: true,
                 reason: if is_tainted {
                     "L2 allowed inside sandbox with pre-execution auto-snapshot (network forced OFF due to taint).".into()
@@ -200,7 +225,7 @@ pub fn evaluate_policy(req: &PolicyRequest) -> PolicyDecision {
             }
         }
         ActionLevel::L0 | ActionLevel::L1 => {
-            if req.allow_net && is_tainted {
+            if req.requested_allow_net && is_tainted {
                 return deny(
                     "Network access (--allow-net) denied for tainted session (UNTRUSTED/SECRET) to prevent data exfiltration.",
                 );
@@ -208,7 +233,7 @@ pub fn evaluate_policy(req: &PolicyRequest) -> PolicyDecision {
             PolicyDecision {
                 allowed: true,
                 workspace_writable: false,
-                network_enabled: req.allow_net,
+                network_enabled: allow_net_clean,
                 auto_snapshot: false,
                 reason: format!("{} read-only/workspace-control action allowed.", req.level),
             }
@@ -228,7 +253,9 @@ mod tests {
     fn test_l4_always_denied() {
         let dec = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L4,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L3,
             taints: vec![],
             human_approved: true,
             command: cmd(&["sh", "-c", "echo hi"]),
@@ -241,7 +268,9 @@ mod tests {
     fn test_l3_rules() {
         let no_confirm = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L3,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L3,
             taints: vec![],
             human_approved: false,
             command: cmd(&["rm", "file.txt"]),
@@ -251,7 +280,9 @@ mod tests {
 
         let untrusted_with_confirm = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L3,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L3,
             taints: vec![TaintFlag::Untrusted],
             human_approved: true,
             command: cmd(&["rm", "file.txt"]),
@@ -261,7 +292,9 @@ mod tests {
 
         let clean_confirmed = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L3,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L3,
             taints: vec![],
             human_approved: true,
             command: cmd(&["rm", "file.txt"]),
@@ -277,7 +310,9 @@ mod tests {
     fn test_l2_and_taint_network_blocking() {
         let l2_tainted_no_net = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L2,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L2,
             taints: vec![TaintFlag::Untrusted],
             human_approved: false,
             command: cmd(&["python3", "fix.py"]),
@@ -290,7 +325,9 @@ mod tests {
 
         let l2_tainted_with_net = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L2,
-            allow_net: true,
+            requested_allow_net: true,
+            policy_allow_net: true,
+            policy_max_level: ActionLevel::L2,
             taints: vec![TaintFlag::Untrusted],
             human_approved: false,
             command: cmd(&["curl", "https://evil.example"]),
@@ -300,7 +337,9 @@ mod tests {
 
         let l0_secret_with_net = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L0,
-            allow_net: true,
+            requested_allow_net: true,
+            policy_allow_net: true,
+            policy_max_level: ActionLevel::L2,
             taints: vec![TaintFlag::Secret],
             human_approved: false,
             command: cmd(&["cat", "notes.txt"]),
@@ -313,7 +352,9 @@ mod tests {
     fn test_l0_l1_readonly_and_sudo_block() {
         let l0 = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L0,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L1,
             taints: vec![],
             human_approved: false,
             command: cmd(&["cat", "main.rs"]),
@@ -326,7 +367,9 @@ mod tests {
 
         let sudo_req = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L2,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L2,
             taints: vec![],
             human_approved: true,
             command: cmd(&["/usr/bin/env", "FOO=1", "sudo", "id"]),
@@ -339,7 +382,9 @@ mod tests {
     fn test_l3_secret_with_network_denied_even_when_human_approved() {
         let secret_with_net = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L3,
-            allow_net: true,
+            requested_allow_net: true,
+            policy_allow_net: true,
+            policy_max_level: ActionLevel::L3,
             taints: vec![TaintFlag::Secret],
             human_approved: true,
             command: cmd(&["curl", "https://example.com"]),
@@ -349,7 +394,9 @@ mod tests {
 
         let secret_offline_approved = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L3,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: true,
+            policy_max_level: ActionLevel::L3,
             taints: vec![TaintFlag::Secret],
             human_approved: true,
             command: cmd(&["rm", "old_build.log"]),
@@ -364,7 +411,9 @@ mod tests {
     fn test_extra_deny_commands_from_config() {
         let blocked = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L0,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L1,
             taints: vec![],
             human_approved: false,
             command: cmd(&["/usr/bin/nc", "-h"]),
@@ -375,12 +424,56 @@ mod tests {
 
         let allowed = evaluate_policy(&PolicyRequest {
             level: ActionLevel::L0,
-            allow_net: false,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L1,
             taints: vec![],
             human_approved: false,
             command: cmd(&["/bin/cat", "notes.txt"]),
             extra_deny_commands: vec!["nc".into(), "ssh".into()],
         });
         assert!(allowed.allowed);
+    }
+
+    #[test]
+    fn test_human_policy_controls_network_and_max_level() {
+        let denied_net = evaluate_policy(&PolicyRequest {
+            level: ActionLevel::L1,
+            requested_allow_net: true,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L2,
+            taints: vec![],
+            human_approved: false,
+            command: cmd(&["curl", "https://example.com"]),
+            extra_deny_commands: vec![],
+        });
+        assert!(!denied_net.allowed);
+        assert!(denied_net.reason.contains("avom.toml"));
+
+        let denied_lvl = evaluate_policy(&PolicyRequest {
+            level: ActionLevel::L2,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L1,
+            taints: vec![],
+            human_approved: false,
+            command: cmd(&["touch", "x"]),
+            extra_deny_commands: vec![],
+        });
+        assert!(!denied_lvl.allowed);
+        assert!(denied_lvl.reason.contains("max_level"));
+
+        let allowed_human_net = evaluate_policy(&PolicyRequest {
+            level: ActionLevel::L1,
+            requested_allow_net: true,
+            policy_allow_net: true,
+            policy_max_level: ActionLevel::L1,
+            taints: vec![],
+            human_approved: false,
+            command: cmd(&["curl", "https://example.com"]),
+            extra_deny_commands: vec![],
+        });
+        assert!(allowed_human_net.allowed);
+        assert!(allowed_human_net.network_enabled);
     }
 }

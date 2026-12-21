@@ -5,10 +5,10 @@ mod sandbox;
 mod sha256;
 mod snapshot;
 
-use audit::{append_entry, list_entries, verify_chain, AuditEntryInput};
+use audit::{append_entry, append_entry_with_preverified, list_entries, verify_chain, AuditEntryInput};
 use config::{
-    load_config, MAX_CPU_SECS, MAX_FILE_MB, MAX_MEMORY_MB, MAX_PROCS, MAX_TIMEOUT_SECS,
-    MIN_MEMORY_MB,
+    load_config, validate_config_outside_workspace, validate_workspace_state_isolation,
+    MAX_CPU_SECS, MAX_FILE_MB, MAX_MEMORY_MB, MAX_PROCS, MAX_TIMEOUT_SECS, MIN_MEMORY_MB,
 };
 use policy::{evaluate_policy, ActionLevel, PolicyRequest, TaintFlag};
 use sandbox::{probe_capabilities, run_sandboxed, ResourceLimits, SandboxConfig};
@@ -70,12 +70,18 @@ fn cmd_init(args: &[String]) -> Result<i32, String> {
     }
     let ws = workspace.ok_or("Missing --workspace")?;
     let state = state_dir.ok_or("Missing --state-dir")?;
+    validate_workspace_state_isolation(&ws, &state)?;
     fs::create_dir_all(&ws).map_err(|e| format!("Failed creating workspace: {e}"))?;
     fs::create_dir_all(&state).map_err(|e| format!("Failed creating state-dir: {e}"))?;
 
+    let pre = verify_chain(&state).map_err(|e| format!("Audit check failed: {e}"))?;
+    if !pre.valid {
+        return Err(format!("Existing audit tampering detected before init: {}", pre.message));
+    }
+
     let snap = create_snapshot(&ws, &state, "init-baseline")
         .map_err(|e| format!("Baseline snapshot failed: {e}"))?;
-    let entry = append_entry(
+    let entry = append_entry_with_preverified(
         &state,
         AuditEntryInput {
             action: "init".into(),
@@ -88,6 +94,7 @@ fn cmd_init(args: &[String]) -> Result<i32, String> {
             snapshot_id: Some(snap.id.clone()),
             exit_code: Some(0),
         },
+        true,
     )
     .map_err(|e| format!("Audit write failed: {e}"))?;
 
@@ -224,18 +231,21 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
     if !ws.exists() {
         return Err(format!("Workspace does not exist: {}", ws.display()));
     }
+    validate_workspace_state_isolation(&ws, &state)?;
     fs::create_dir_all(&state).map_err(|e| format!("Failed creating state-dir: {e}"))?;
 
     let loaded = load_config(config_path.as_deref(), &state)?;
     let (loaded_path, cfg) = match loaded {
-        Some((p, c)) => (Some(p), c),
+        Some((p, c)) => {
+            validate_config_outside_workspace(&p, &ws)?;
+            (Some(p), c)
+        }
         None => (None, config::AvomConfig::default()),
     };
 
     let lvl = level
         .or(cfg.default_level)
         .ok_or("Missing --level (and no default_level configured in avom.toml)")?;
-    let effective_allow_net = allow_net || cfg.allow_net;
     let effective_timeout = cli_timeout.or(cfg.timeout_secs);
     let effective_rlimits = ResourceLimits {
         max_cpu_secs: cli_cpu.or(cfg.max_cpu_secs),
@@ -246,7 +256,9 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
 
     let req = PolicyRequest {
         level: lvl,
-        allow_net: effective_allow_net,
+        requested_allow_net: allow_net,
+        policy_allow_net: cfg.allow_net,
+        policy_max_level: cfg.effective_max_level(),
         taints: taints.clone(),
         human_approved,
         command: command.clone(),
@@ -281,6 +293,11 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         eprintln!("  reason    : {}", decision.reason);
         eprintln!("  audit_seq : #{} ({})", entry.seq, &entry.entry_hash[..16]);
         return Ok(126);
+    }
+
+    let pre = verify_chain(&state).map_err(|e| format!("Audit check failed: {e}"))?;
+    if !pre.valid {
+        return Err(format!("Refusing to execute with tampered audit log: {}", pre.message));
     }
 
     let snap_id = if decision.auto_snapshot {
@@ -318,7 +335,7 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         decision.reason.clone()
     };
 
-    let entry = append_entry(
+    let entry = append_entry_with_preverified(
         &state,
         AuditEntryInput {
             action: "run".into(),
@@ -331,6 +348,7 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
             snapshot_id: snap_id.clone(),
             exit_code: Some(outcome.exit_code),
         },
+        true,
     )
     .map_err(|e| format!("Audit write failed: {e}"))?;
 
@@ -392,9 +410,14 @@ fn cmd_snapshot(args: &[String]) -> Result<i32, String> {
             }
             let ws = workspace.ok_or("Missing --workspace")?;
             let state = state_dir.ok_or("Missing --state-dir")?;
+            validate_workspace_state_isolation(&ws, &state)?;
+            let pre = verify_chain(&state).map_err(|e| format!("Audit check failed: {e}"))?;
+            if !pre.valid {
+                return Err(format!("Existing audit tampering detected before snapshot create: {}", pre.message));
+            }
             let snap = create_snapshot(&ws, &state, &label)
                 .map_err(|e| format!("Snapshot failed: {e}"))?;
-            let entry = append_entry(
+            let entry = append_entry_with_preverified(
                 &state,
                 AuditEntryInput {
                     action: "snapshot_create".into(),
@@ -407,6 +430,7 @@ fn cmd_snapshot(args: &[String]) -> Result<i32, String> {
                     snapshot_id: Some(snap.id.clone()),
                     exit_code: Some(0),
                 },
+                true,
             )
             .map_err(|e| format!("Audit write failed: {e}"))?;
             println!(
@@ -467,6 +491,7 @@ fn cmd_rollback(args: &[String]) -> Result<i32, String> {
 
     let ws = workspace.ok_or("Missing --workspace")?;
     let state = state_dir.ok_or("Missing --state-dir")?;
+    validate_workspace_state_isolation(&ws, &state)?;
     let report = rollback_snapshot(&ws, &state, snap_id.as_deref())
         .map_err(|e| format!("Rollback failed: {e}"))?;
     let entry = append_entry(
@@ -596,6 +621,12 @@ fn cmd_config(args: &[String]) -> Result<i32, String> {
                 cfg.default_level
                     .map(|l| l.as_str().to_string())
                     .unwrap_or_else(|| "none".into())
+            );
+            println!(
+                "  max_level     : {}",
+                cfg.max_level
+                    .map(|l| l.as_str().to_string())
+                    .unwrap_or_else(|| format!("default ({})", cfg.effective_max_level()))
             );
             println!("  allow_net     : {}", cfg.allow_net);
             println!(

@@ -148,6 +148,10 @@ class TestVirtualInputBrokerAndFocusGuard(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(init_p.returncode, 0, msg=init_p.stderr)
+                (state / "avom.toml").write_text(
+                    '[policy]\ndefault_level = "L0"\nmax_level = "L2"\nallow_net = false\n',
+                    encoding="utf-8",
+                )
 
             with VirtualDisplaySession(width=640, height=360) as session:
                 broker = VirtualInputBroker(
@@ -280,6 +284,10 @@ class TestHardwareOnlyL3Gate(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(init_p.returncode, 0, msg=init_p.stderr)
+                (state / "avom.toml").write_text(
+                    '[policy]\ndefault_level = "L0"\nmax_level = "L3"\nallow_net = false\n',
+                    encoding="utf-8",
+                )
 
                 assert ok.token is not None
                 # Parameter mismatch must fail BEFORE consuming token

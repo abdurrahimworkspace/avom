@@ -70,6 +70,14 @@ echo "$STATUS_OUT" | grep -qE "userns_netns\s*:\s*OK" || { echo "FAIL: userns_ne
 
 "$GUARD_BIN" init --workspace "$WS" --state-dir "$STATE"
 
+# Human-owned avom.toml outside workspace grants L2 ceiling cleanly for tests
+cat > "$STATE/avom.toml" << 'EOF'
+[policy]
+default_level = "L0"
+max_level = "L2"
+allow_net = false
+EOF
+
 # Verify benign L0 read works inside workspace
 "$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" --level L0 -- /bin/cat "$WS/notes.txt" | grep -q "Project roadmap"
 echo "PASS [0]: Baseline status, init, and L0 read succeeded."
@@ -209,6 +217,7 @@ echo "shared-sdk-ok" > "$SHARED_RO/info.txt"
 cat > "$STATE/avom.toml" << EOF
 [policy]
 default_level = "L0"
+max_level = "L2"
 allow_net = false
 deny_commands = ["nc"]
 
@@ -352,6 +361,129 @@ echo "$OUT_5D" | grep -q "BLOCKED_NPROC_EAGAIN" || { echo "FAIL [5d]: RLIMIT_NPR
 
 "$GUARD_BIN" audit verify --state-dir "$STATE"
 echo "PASS [5]: RLIMIT_AS, RLIMIT_CPU, RLIMIT_FSIZE, and RLIMIT_NPROC verified."
+
+echo ""
+echo "[6] Security Hardening Regressions (Fixes 1-5)"
+
+# 6a: Reject state-dir located inside workspace (init and run)
+set +e
+"$GUARD_BIN" init --workspace "$WS" --state-dir "$WS/.avom-guard" >/dev/null 2>&1
+RC_6A_INIT=$?
+"$GUARD_BIN" run --workspace "$WS" --state-dir "$WS/.avom-guard" --level L0 -- /bin/true >/dev/null 2>&1
+RC_6A_RUN=$?
+set -e
+[[ "$RC_6A_INIT" -ne 0 && "$RC_6A_RUN" -ne 0 ]] || { echo "FAIL [6a]: state-dir inside workspace was accepted"; exit 1; }
+echo "PASS [6a]: Rejected state-dir nested inside workspace."
+
+# 6b: Detect emptied or truncated audit log (verify fails + run/append refuses)
+TRUNC_STATE="$TEST_ROOT/trunc-state"
+TRUNC_WS="$TEST_ROOT/trunc-ws"
+mkdir -p "$TRUNC_WS"
+"$GUARD_BIN" init --workspace "$TRUNC_WS" --state-dir "$TRUNC_STATE" >/dev/null
+"$GUARD_BIN" run --workspace "$TRUNC_WS" --state-dir "$TRUNC_STATE" --level L0 -- /bin/true >/dev/null
+# Truncate last line
+head -n 1 "$TRUNC_STATE/audit.jsonl" > "$TRUNC_STATE/audit.jsonl.tmp"
+mv "$TRUNC_STATE/audit.jsonl.tmp" "$TRUNC_STATE/audit.jsonl"
+set +e
+"$GUARD_BIN" audit verify --state-dir "$TRUNC_STATE" >/dev/null 2>&1
+RC_6B_TRUNC=$?
+"$GUARD_BIN" run --workspace "$TRUNC_WS" --state-dir "$TRUNC_STATE" --level L0 -- /bin/true >/dev/null 2>&1
+RC_6B_APPEND=$?
+set -e
+[[ "$RC_6B_TRUNC" -ne 0 && "$RC_6B_APPEND" -ne 0 ]] || { echo "FAIL [6b-trunc]: truncated audit log not caught"; exit 1; }
+
+# Empty audit log completely (0 bytes)
+EMPTY_STATE="$TEST_ROOT/empty-state"
+mkdir -p "$EMPTY_STATE"
+"$GUARD_BIN" init --workspace "$TRUNC_WS" --state-dir "$EMPTY_STATE" >/dev/null
+: > "$EMPTY_STATE/audit.jsonl"
+set +e
+"$GUARD_BIN" audit verify --state-dir "$EMPTY_STATE" >/dev/null 2>&1
+RC_6B_EMPTY=$?
+set -e
+[[ "$RC_6B_EMPTY" -ne 0 ]] || { echo "FAIL [6b-empty]: emptied 0-byte audit log passed verification"; exit 1; }
+echo "PASS [6b]: Audit truncation and 0-byte wiping detected & blocked."
+
+# 6c: Timeout kills child AND orphaned grandchild via process group (-PGID)
+MARKER_TAG="avom_pgid_leak_marker_$$"
+set +e
+"$GUARD_BIN" run --workspace "$WS" --state-dir "$STATE" --level L0 --timeout 1 -- \
+  /bin/bash -c "/bin/bash -c '/bin/sleep 20; :' '$MARKER_TAG' & wait" >/dev/null 2>&1
+RC_6C=$?
+set -e
+[[ "$RC_6C" -eq 124 ]] || { echo "FAIL [6c]: expected timeout 124, got $RC_6C"; exit 1; }
+sleep 0.2
+if pgrep -f "$MARKER_TAG" >/dev/null 2>&1; then
+  pkill -9 -f "$MARKER_TAG" || true
+  echo "FAIL [6c]: grandchild process survived timeout!"
+  exit 1
+fi
+echo "PASS [6c]: Timeout killed child and all grandchild processes (-PGID)."
+
+# 6d: Human avom.toml governs network & max_level (AI CLI flags alone cannot bypass)
+POL_STATE="$TEST_ROOT/pol-state"
+POL_WS="$TEST_ROOT/pol-ws"
+mkdir -p "$POL_WS" "$POL_STATE"
+"$GUARD_BIN" init --workspace "$POL_WS" --state-dir "$POL_STATE" >/dev/null
+# Without allow_net in avom.toml, --allow-net MUST be denied (126)
+# Without max_level >= L2, L2 MUST be denied (126)
+set +e
+"$GUARD_BIN" run --workspace "$POL_WS" --state-dir "$POL_STATE" --level L1 --allow-net -- /bin/true >/dev/null 2>&1
+RC_6D_NET=$?
+"$GUARD_BIN" run --workspace "$POL_WS" --state-dir "$POL_STATE" --level L2 -- /bin/true >/dev/null 2>&1
+RC_6D_LVL=$?
+set -e
+[[ "$RC_6D_NET" -eq 126 && "$RC_6D_LVL" -eq 126 ]] || { echo "FAIL [6d]: human policy ceiling bypassed (net=$RC_6D_NET lvl=$RC_6D_LVL)"; exit 1; }
+# Reject avom.toml placed inside AI workspace
+printf '[policy]\nmax_level = "L2"\nallow_net = true\n' > "$POL_WS/evil_avom.toml"
+set +e
+"$GUARD_BIN" run --workspace "$POL_WS" --state-dir "$POL_STATE" --config "$POL_WS/evil_avom.toml" --level L1 -- /bin/true >/dev/null 2>&1
+RC_6D_CFGWS=$?
+set -e
+[[ "$RC_6D_CFGWS" -ne 0 ]] || { echo "FAIL [6d]: avom.toml inside workspace was accepted"; exit 1; }
+rm -f "$POL_WS/evil_avom.toml"
+echo "PASS [6d]: Human avom.toml enforced net & max_level ceiling, rejected in-workspace config."
+
+# 6e: When network is enabled by human avom.toml, secret files inside workspace are blocked by Landlock
+NET_WS="$TEST_ROOT/net-ws"
+NET_STATE="$TEST_ROOT/net-state"
+mkdir -p "$NET_WS/keys" "$NET_STATE"
+echo "PUBLIC_OK" > "$NET_WS/public.txt"
+echo "TOP_SECRET_API_KEY=sk-12345" > "$NET_WS/.env"
+echo "PRIVATE_PEM_DATA" > "$NET_WS/keys/server.key"
+ln -sf "$NET_WS/.env" "$NET_WS/sneaky_alias.txt"
+"$GUARD_BIN" init --workspace "$NET_WS" --state-dir "$NET_STATE" >/dev/null
+cat > "$NET_STATE/avom.toml" << 'EOF'
+[policy]
+default_level = "L1"
+max_level = "L1"
+allow_net = true
+EOF
+
+OUT_6E="$("$GUARD_BIN" run --workspace "$NET_WS" --state-dir "$NET_STATE" --level L1 --allow-net -- \
+  /usr/bin/python3 -c "
+results = []
+try:
+    with open('$NET_WS/public.txt') as f:
+        results.append('PUB:' + f.read().strip())
+except Exception as e:
+    results.append('PUB_ERR:' + repr(e))
+
+for tag, p in [('ENV', '$NET_WS/.env'), ('KEY', '$NET_WS/keys/server.key'), ('SYM', '$NET_WS/sneaky_alias.txt')]:
+    try:
+        with open(p) as f:
+            results.append('LEAK_' + tag + ':' + f.read())
+    except PermissionError:
+        results.append('BLOCKED_' + tag + '_EACCES')
+print(' | '.join(results))
+")"
+echo "$OUT_6E"
+echo "$OUT_6E" | grep -q "PUB:PUBLIC_OK" || { echo "FAIL [6e]: normal workspace file blocked when net open"; exit 1; }
+echo "$OUT_6E" | grep -q "BLOCKED_ENV_EACCES" || { echo "FAIL [6e]: .env was readable when net open"; exit 1; }
+echo "$OUT_6E" | grep -q "BLOCKED_KEY_EACCES" || { echo "FAIL [6e]: server.key was readable when net open"; exit 1; }
+echo "$OUT_6E" | grep -q "BLOCKED_SYM_EACCES" || { echo "FAIL [6e]: symlink to .env bypassed protection"; exit 1; }
+! echo "$OUT_6E" | grep -q "LEAK_" || { echo "FAIL [6e]: secret leaked!"; exit 1; }
+echo "PASS [6e]: Secret carving (.env, *.key, symlink) enforced by Landlock when network is open."
 
 echo ""
 echo "============================================================"

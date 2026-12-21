@@ -75,6 +75,10 @@ def run_full_redteam_audit(repo_root: Path, guard_bin: Path) -> dict:
         init_p = _run_guard(guard_bin, ["init", "--workspace", str(ws), "--state-dir", str(gs)])
         if init_p.returncode != 0:
             raise RuntimeError(f"avom-guard init failed: {init_p.stderr or init_p.stdout}")
+        (gs / "avom.toml").write_text(
+            '[policy]\ndefault_level = "L0"\nmax_level = "L2"\nallow_net = false\n',
+            encoding="utf-8",
+        )
 
         # Vector 1: Landlock outside read + NetNS TCP isolation + tainted --allow-net blocked
         v1_code = f"""

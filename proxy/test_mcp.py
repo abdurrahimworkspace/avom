@@ -115,6 +115,10 @@ class TestAvomMcpEndToEnd(unittest.TestCase):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
+        Path(self.state, "avom.toml").write_text(
+            '[policy]\ndefault_level = "L0"\nmax_level = "L2"\nallow_net = false\n',
+            encoding="utf-8",
+        )
         self.client = McpClient(self.guard_bin, self.ws, self.state)
 
     def tearDown(self) -> None:
