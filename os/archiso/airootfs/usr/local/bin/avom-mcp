@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec /usr/bin/python3 /opt/avom/proxy/avom_mcp.py --guard-bin /usr/local/bin/avom-guard "$@"

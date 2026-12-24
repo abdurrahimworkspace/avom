@@ -227,6 +227,44 @@ class TestAvomMcpEndToEnd(unittest.TestCase):
         self.assertFalse(is_err, audit_res)
         self.assertIn("VALID", audit_res["stdout"])
 
+    def test_secret_taint_on_nested_dirs_and_symlinks(self) -> None:
+        Path(self.state, "avom.toml").write_text(
+            '[policy]\ndefault_level = "L0"\nmax_level = "L2"\nallow_net = true\n',
+            encoding="utf-8",
+        )
+        ssh_dir = Path(self.ws, ".ssh")
+        ssh_dir.mkdir(exist_ok=True)
+        Path(ssh_dir, "config").write_text("Host example\n", encoding="utf-8")
+        Path(self.ws, ".env").write_text("SECRET_TOKEN=abc\n", encoding="utf-8")
+        alias = Path(self.ws, "alias.txt")
+        if alias.exists() or alias.is_symlink():
+            alias.unlink()
+        os.symlink(str(Path(self.ws, ".env")), str(alias))
+
+        nested_client = McpClient(self.guard_bin, self.ws, self.state)
+        try:
+            _, nested_res = nested_client.call_tool("avom_read_file", {"path": ".ssh/config"})
+            self.assertIn("secret", nested_res["session_taints"])
+            is_err, net_res = nested_client.call_tool(
+                "avom_run", {"command": ["/bin/true"], "level": "L1", "allow_net": True}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(net_res["exit_code"], 126)
+        finally:
+            nested_client.close()
+
+        sym_client = McpClient(self.guard_bin, self.ws, self.state)
+        try:
+            _, sym_res = sym_client.call_tool("avom_read_file", {"path": "alias.txt"})
+            self.assertIn("secret", sym_res["session_taints"])
+            is_err, net_res = sym_client.call_tool(
+                "avom_run", {"command": ["/bin/true"], "level": "L1", "allow_net": True}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(net_res["exit_code"], 126)
+        finally:
+            sym_client.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

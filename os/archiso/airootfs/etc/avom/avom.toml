@@ -1,0 +1,10 @@
+# AVOM Guard Human-Owned Default Desktop Policy
+# Located outside user workspaces and owned by root (0644).
+
+[policy]
+default_level = "L0"
+max_level = "L2"
+allow_net = false
+
+[sandbox]
+timeout_secs = 60

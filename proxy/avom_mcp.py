@@ -27,16 +27,71 @@ PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "avom-guard-mcp"
 SERVER_VERSION = "0.1.0"
 
-SECRET_NAME_TOKENS = (
+SECRET_EXACT_COMPONENTS = {
+    ".ssh",
+    ".aws",
+    ".gnupg",
+    ".kube",
+    ".docker",
     ".env",
-    "secret",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    ".pgpass",
+    ".my.cnf",
     "id_rsa",
     "id_ed25519",
+    "id_ecdsa",
+    "id_dsa",
+    "shadow",
+    "gshadow",
+    "credentials",
+    "secrets",
+}
+
+SECRET_PREFIX_TOKENS = (
+    ".env.",
+    "id_rsa.",
+    "id_rsa_",
+    "id_ed25519.",
+    "id_ed25519_",
+    "id_ecdsa.",
+    "id_ecdsa_",
+    "id_dsa.",
+    "id_dsa_",
+    "credentials.",
+)
+
+SECRET_SUFFIX_OR_SUBSTRING_TOKENS = (
     ".pem",
     ".key",
-    "credentials",
+    ".p12",
+    ".pfx",
+    ".kdbx",
+    "secret",
     "password",
+    "api_key",
+    "apikey",
+    "kubeconfig",
+    "token",
 )
+
+
+def _is_secret_component(comp: str) -> bool:
+    lower = comp.lower()
+    if lower in SECRET_EXACT_COMPONENTS:
+        return True
+    if any(lower.startswith(pref) for pref in SECRET_PREFIX_TOKENS):
+        return True
+    return any(tok in lower for tok in SECRET_SUFFIX_OR_SUBSTRING_TOKENS)
+
+
+def _is_secret_path(path_str: str) -> bool:
+    for candidate in (path_str, os.path.realpath(path_str)):
+        for part in Path(candidate).parts:
+            if _is_secret_component(part):
+                return True
+    return False
 
 UNTRUSTED_NAME_TOKENS = (
     "untrusted",
@@ -213,10 +268,16 @@ class AvomMcpServer:
         self.taints.add(norm)
 
     def _auto_taint_for_path(self, target_path: str, explicit_untrusted: bool = False) -> None:
-        lower = os.path.basename(target_path).lower()
-        if explicit_untrusted or any(tok in lower for tok in UNTRUSTED_NAME_TOKENS):
+        if explicit_untrusted:
             self.taints.add("untrusted")
-        if any(tok in lower for tok in SECRET_NAME_TOKENS):
+        else:
+            for candidate in (target_path, os.path.realpath(target_path)):
+                for part in Path(candidate).parts:
+                    lower = part.lower()
+                    if any(tok in lower for tok in UNTRUSTED_NAME_TOKENS):
+                        self.taints.add("untrusted")
+                        break
+        if _is_secret_path(target_path):
             self.taints.add("secret")
 
     def _resolve_target_path(self, raw_path: str) -> str:

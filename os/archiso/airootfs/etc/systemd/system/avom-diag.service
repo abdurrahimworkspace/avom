@@ -1,0 +1,11 @@
+[Unit]
+Description=AVOM Arch Live Boot & Hyprland Serial Diagnostic Dump
+After=multi-user.target getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/avom-diag-dump.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

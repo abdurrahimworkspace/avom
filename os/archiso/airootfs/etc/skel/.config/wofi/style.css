@@ -1,0 +1,33 @@
+window {
+    margin: 0px;
+    border: 2px solid #A78BFA;
+    background-color: #0A0B12;
+    border-radius: 10px;
+    font-family: "DejaVu Sans", sans-serif;
+    font-size: 13px;
+}
+
+#input {
+    margin: 8px;
+    padding: 6px 10px;
+    border: 1px solid #A78BFA;
+    color: #E2E8F0;
+    background-color: #131524;
+    border-radius: 6px;
+}
+
+#inner-box, #outer-box, #scroll {
+    margin: 4px;
+    background-color: #0A0B12;
+}
+
+#entry {
+    padding: 6px 10px;
+    color: #E2E8F0;
+}
+
+#entry:selected {
+    background-color: #A78BFA;
+    color: #0A0B12;
+    border-radius: 6px;
+}

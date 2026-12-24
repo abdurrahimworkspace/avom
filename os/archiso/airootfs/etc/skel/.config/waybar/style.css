@@ -1,0 +1,56 @@
+* {
+    border: none;
+    border-radius: 0;
+    font-family: "DejaVu Sans", sans-serif;
+    font-size: 13px;
+    min-height: 0;
+}
+
+window#waybar {
+    background: rgba(10, 11, 18, 0.94);
+    border-bottom: 2px solid #A78BFA;
+    color: #E2E8F0;
+}
+
+#custom-avom {
+    color: #A78BFA;
+    font-weight: bold;
+    padding: 0 14px;
+    background: rgba(167, 139, 250, 0.14);
+}
+
+#workspaces button {
+    padding: 0 8px;
+    color: #94A3B8;
+    background: transparent;
+}
+
+#workspaces button.active {
+    color: #0A0B12;
+    background: #A78BFA;
+    font-weight: bold;
+}
+
+#window {
+    color: #CBD5E1;
+}
+
+#custom-guard {
+    color: #A78BFA;
+    background: rgba(167, 139, 250, 0.16);
+    border: 1px solid #A78BFA;
+    border-radius: 6px;
+    margin: 4px 6px;
+    padding: 0 10px;
+    font-weight: bold;
+}
+
+#cpu, #memory, #clock {
+    padding: 0 10px;
+    color: #E2E8F0;
+}
+
+#clock {
+    color: #A78BFA;
+    font-weight: bold;
+}

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AVOM Guard Security Status
+Comment=Inspect Landlock ABI, policy ceiling, and hash-chained audit status
+Exec=/usr/local/bin/avom-kitty.sh --title "AVOM Guard Status" -e sh -c '/usr/local/bin/avom-guard status --state-dir /tmp/avom-state --config /etc/avom/avom.toml; echo ""; /usr/local/bin/avom-guard audit verify --state-dir /tmp/avom-state; echo ""; read -rp "Press Enter to close..."'
+Icon=security-high
+Terminal=false
+Categories=System;Security;

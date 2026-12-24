@@ -135,19 +135,50 @@ fn cmd_status(args: &[String]) -> Result<i32, String> {
     if let Some(state) = state_dir {
         let snaps = list_snapshots(&state).map_err(|e| format!("Failed listing snapshots: {e}"))?;
         let verify = verify_chain(&state).map_err(|e| format!("Failed verifying audit: {e}"))?;
-        let cfg_status = match load_config(config_path.as_deref(), &state) {
-            Ok(Some((p, _))) => canonical_or_raw(&p),
-            Ok(None) => "none".to_string(),
-            Err(e) => format!("INVALID ({e})"),
+        let (cfg_status, policy_summary) = match load_config(config_path.as_deref(), &state) {
+            Ok(Some((p, c))) => (
+                canonical_or_raw(&p),
+                Some(format!(
+                    "max_level={} allow_net={}",
+                    c.effective_max_level(),
+                    c.allow_net
+                )),
+            ),
+            Ok(None) => (
+                "none".to_string(),
+                Some("max_level=L1 allow_net=false (fail-closed default)".to_string()),
+            ),
+            Err(e) => (format!("INVALID ({e})"), None),
         };
         println!("  state_dir      : {}", canonical_or_raw(&state));
         println!("  config         : {cfg_status}");
+        if let Some(pol) = policy_summary {
+            println!("  policy         : {pol}");
+        }
         println!("  snapshots      : {}", snaps.len());
         println!(
             "  audit_chain    : {} ({} entries)",
             if verify.valid { "VALID" } else { "TAMPERED" },
             verify.total_entries
         );
+    } else if let Some(cfg_file) = config_path {
+        let dummy_state = PathBuf::from("/nonexistent-avom-status-check");
+        let (cfg_status, policy_summary) = match load_config(Some(&cfg_file), &dummy_state) {
+            Ok(Some((p, c))) => (
+                canonical_or_raw(&p),
+                Some(format!(
+                    "max_level={} allow_net={}",
+                    c.effective_max_level(),
+                    c.allow_net
+                )),
+            ),
+            Ok(None) => ("none".to_string(), None),
+            Err(e) => (format!("INVALID ({e})"), None),
+        };
+        println!("  config         : {cfg_status}");
+        if let Some(pol) = policy_summary {
+            println!("  policy         : {pol}");
+        }
     }
     Ok(0)
 }
@@ -492,9 +523,16 @@ fn cmd_rollback(args: &[String]) -> Result<i32, String> {
     let ws = workspace.ok_or("Missing --workspace")?;
     let state = state_dir.ok_or("Missing --state-dir")?;
     validate_workspace_state_isolation(&ws, &state)?;
+    let pre = verify_chain(&state).map_err(|e| format!("Audit check failed: {e}"))?;
+    if !pre.valid {
+        return Err(format!(
+            "Refusing to rollback with tampered audit log: {}",
+            pre.message
+        ));
+    }
     let report = rollback_snapshot(&ws, &state, snap_id.as_deref())
         .map_err(|e| format!("Rollback failed: {e}"))?;
-    let entry = append_entry(
+    let entry = append_entry_with_preverified(
         &state,
         AuditEntryInput {
             action: "rollback".into(),
@@ -513,6 +551,7 @@ fn cmd_rollback(args: &[String]) -> Result<i32, String> {
             snapshot_id: Some(report.snapshot_id.clone()),
             exit_code: Some(0),
         },
+        true,
     )
     .map_err(|e| format!("Audit write failed: {e}"))?;
 

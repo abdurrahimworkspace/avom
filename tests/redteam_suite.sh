@@ -485,6 +485,22 @@ echo "$OUT_6E" | grep -q "BLOCKED_SYM_EACCES" || { echo "FAIL [6e]: symlink to .
 ! echo "$OUT_6E" | grep -q "LEAK_" || { echo "FAIL [6e]: secret leaked!"; exit 1; }
 echo "PASS [6e]: Secret carving (.env, *.key, symlink) enforced by Landlock when network is open."
 
+# 6f: Rollback refuses to mutate workspace if audit log was truncated/tampered
+RB_WS="$TEST_ROOT/rb-tamper-ws"
+RB_STATE="$TEST_ROOT/rb-tamper-state"
+mkdir -p "$RB_WS" "$RB_STATE"
+echo "v1" > "$RB_WS/doc.txt"
+"$GUARD_BIN" init --workspace "$RB_WS" --state-dir "$RB_STATE" >/dev/null
+echo "v2-mutated" > "$RB_WS/doc.txt"
+: > "$RB_STATE/audit.jsonl"
+set +e
+"$GUARD_BIN" rollback --workspace "$RB_WS" --state-dir "$RB_STATE" --latest >/dev/null 2>&1
+RC_6F=$?
+set -e
+[[ "$RC_6F" -ne 0 ]] || { echo "FAIL [6f]: rollback succeeded with wiped audit log"; exit 1; }
+grep -q "v2-mutated" "$RB_WS/doc.txt" || { echo "FAIL [6f]: rollback mutated workspace despite tampered audit log"; exit 1; }
+echo "PASS [6f]: Rollback failed closed without mutating workspace when audit log tampered."
+
 echo ""
 echo "============================================================"
 echo "ALL RED-TEAM TESTS PASSED (AVOM Guard v0.1 Verified)"

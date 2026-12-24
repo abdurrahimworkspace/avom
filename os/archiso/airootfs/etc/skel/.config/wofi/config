@@ -1,0 +1,7 @@
+show=drun
+width=500
+height=320
+prompt=AVOM Launcher
+allow_images=false
+insensitive=true
+location=center

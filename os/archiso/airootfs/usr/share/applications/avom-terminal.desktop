@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AVOM Guard Terminal
+Comment=Obsidian + Astral Violet terminal inside AVOM Guard environment
+Exec=/usr/local/bin/avom-kitty.sh --title "AVOM Guard Terminal" -e /usr/local/bin/avom-welcome-shell.sh
+Icon=utilities-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
