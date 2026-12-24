@@ -25,28 +25,24 @@ done
   echo "--- LOGINCTL ---"
   loginctl list-sessions --no-legend 2>&1 || true
   echo "--- PROCESSES ---"
-  ps aux | grep -iE "hyprland|waybar|kitty|wofi|agetty|login" | grep -v grep || true
-  echo "--- /tmp/hyprland.log ---"
-  cat /tmp/hyprland.log 2>&1 | tail -n 100 || echo "NO_TMP_HYPRLAND_LOG"
+  ps aux | grep -iE "hyprland|hyprpaper|waybar|nwg-dock|swaync|kitty|control-center|rofi|agetty|login" | grep -v grep || true
+  echo "--- /tmp/hyprland.log (tail) ---"
+  cat /tmp/hyprland.log 2>&1 | tail -n 35 || echo "NO_TMP_HYPRLAND_LOG"
   echo "--- HYPRLAND INTERNAL LOGS (/run/user/*/hypr) ---"
   find /run/user -name "*.log" -type f 2>/dev/null | while read -r f; do
-    echo ">>> $f (ERR/WARN/lua) <<<"
-    grep -iE "err|warn|lua" "$f" 2>&1 | tail -n 60 || true
+    echo ">>> $f (ERR/WARN/lua tail) <<<"
+    grep -iE "err|warn|lua" "$f" 2>&1 | tail -n 25 || true
     echo ">>> $f (tail) <<<"
-    tail -n 80 "$f" 2>&1 || true
+    tail -n 25 "$f" 2>&1 || true
   done
-  echo "--- /tmp/waybar.log ---"
-  cat /tmp/waybar.log 2>&1 | tail -n 40 || echo "NO_WAYBAR_LOG"
-  echo "--- /tmp/mako.log ---"
-  cat /tmp/mako.log 2>&1 | tail -n 40 || echo "NO_MAKO_LOG"
-  echo "--- /tmp/kitty.log ---"
-  cat /tmp/kitty.log 2>&1 | tail -n 40 || echo "NO_KITTY_LOG"
-  echo "--- /tmp/wofi-probe.log ---"
-  cat /tmp/wofi-probe.log 2>&1 | tail -n 40 || echo "NO_WOFI_PROBE_LOG"
+  for lf in /tmp/hyprpaper.log /tmp/swaync.log /tmp/waybar.log /tmp/dock.log /tmp/kitty.log /tmp/control-center.log /tmp/rofi-probe.log; do
+    echo "--- $lf ---"
+    cat "$lf" 2>&1 | tail -n 25 || echo "NO_${lf}"
+  done
   echo "--- /tmp/avom-desktop-probe.log ---"
   cat /tmp/avom-desktop-probe.log 2>&1 || echo "NO_DESKTOP_PROBE_LOG"
   echo "--- JOURNAL ERRORS ---"
-  journalctl -b --no-pager -p err..emerg 2>&1 | tail -n 40 || true
+  journalctl -b --no-pager -p err..emerg 2>&1 | tail -n 30 || true
   echo "--- AVOM-GUARD STATUS ---"
   /usr/local/bin/avom-guard status --config /etc/avom/avom.toml 2>&1 || true
   echo "AVOM_ARCH_DIAG_COMPLETE=1"

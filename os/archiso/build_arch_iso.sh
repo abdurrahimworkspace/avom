@@ -45,13 +45,19 @@ if ! grep -q "^CacheDir" "$PROFILE_DIR/pacman.conf"; then
 fi
 sed -i -E 's/^#?ParallelDownloads.*/ParallelDownloads = 5/' "$PROFILE_DIR/pacman.conf"
 
-echo "[3/6] Adding Hyprland, Waybar, Kitty, Wofi, Mako & Mesa graphics stack to packages.x86_64..."
+echo "[3/6] Adding Hyprland desktop shell, theming studio, and default apps to packages.x86_64..."
 cat >> "$PROFILE_DIR/packages.x86_64" <<'EOF'
 hyprland
+hyprpaper
+swaybg
+hyprlock
+hypridle
 waybar
-kitty
+swaync
+nwg-dock-hyprland
+rofi
 wofi
-mako
+kitty
 wl-clipboard
 grim
 slurp
@@ -59,26 +65,70 @@ xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
 polkit
 python
+python-gobject
+gtk3
+gtk4
+libadwaita
+gtk-layer-shell
+librsvg
+papirus-icon-theme
+adwaita-icon-theme
+inter-font
+ttf-jetbrains-mono
+ttf-nerd-fonts-symbols
+ttf-nerd-fonts-symbols-mono
+ttf-dejavu
+noto-fonts
+noto-fonts-emoji
+chromium
+thunar
+thunar-archive-plugin
+file-roller
+mousepad
+galculator
+imv
+mpv
+pavucontrol
+btop
+fastfetch
+networkmanager
+network-manager-applet
+blueman
+pipewire
+pipewire-pulse
+wireplumber
+playerctl
+brightnessctl
 mesa
 libglvnd
 egl-wayland
-ttf-dejavu
-noto-fonts
 dbus
 pciutils
 jq
 psmisc
 EOF
 
-echo "[4/6] Overlaying AVOM configuration, sysusers.d/tmpfiles.d, Python components, & hardened avom-guard..."
+echo "[4/6] Overlaying AVOM GUI, brand icons, Python components, & hardened avom-guard..."
 cp -a "$REPO_ROOT/os/archiso/airootfs/." "$PROFILE_DIR/airootfs/"
 install -Dm0755 "$GUARD_SRC" "$PROFILE_DIR/airootfs/usr/local/bin/avom-guard"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-welcome-shell.sh"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-kitty.sh"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-browser.sh"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-wallpaper-daemon.sh"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-waybar-guard.sh"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-mcp"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-theme-apply.py"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-control-center"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-wallpaper-picker.sh"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-power-menu.sh"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-launcher.sh"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-desktop-probe.sh"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-diag-dump.sh"
+
+# Install official AVOM Continuum Gate SVG logos and design tokens
+mkdir -p "$PROFILE_DIR/airootfs/usr/share/icons/avom" "$PROFILE_DIR/airootfs/opt/avom/design/brand"
+cp -a "$REPO_ROOT/design/brand/official/"*.svg "$PROFILE_DIR/airootfs/usr/share/icons/avom/"
+install -Dm0644 "$REPO_ROOT/design/brand/avom-tokens.tokens.json" "$PROFILE_DIR/airootfs/opt/avom/design/brand/avom-tokens.tokens.json"
 
 # Install AVOM Python runtime components (MCP proxy, Core, Broker, Shell) into /opt/avom
 mkdir -p "$PROFILE_DIR/airootfs/opt/avom/proxy"
@@ -92,10 +142,12 @@ done
 find "$PROFILE_DIR/airootfs/opt/avom" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 find "$PROFILE_DIR/airootfs/opt/avom" -type f -name "*.pyc" -delete 2>/dev/null || true
 
-# Enable avom-diag.service in multi-user.target
+# Enable avom-diag.service and NetworkManager in multi-user.target
 mkdir -p "$PROFILE_DIR/airootfs/etc/systemd/system/multi-user.target.wants"
 ln -sf /etc/systemd/system/avom-diag.service \
   "$PROFILE_DIR/airootfs/etc/systemd/system/multi-user.target.wants/avom-diag.service"
+ln -sf /usr/lib/systemd/system/NetworkManager.service \
+  "$PROFILE_DIR/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service"
 
 # Populate /home/avom from /etc/skel inside airootfs
 mkdir -p "$PROFILE_DIR/airootfs/home/avom"
@@ -112,8 +164,15 @@ perm_lines = [
     '  ["/usr/local/bin/avom-guard"]="0:0:0755"',
     '  ["/usr/local/bin/avom-welcome-shell.sh"]="0:0:0755"',
     '  ["/usr/local/bin/avom-kitty.sh"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-browser.sh"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-wallpaper-daemon.sh"]="0:0:0755"',
     '  ["/usr/local/bin/avom-waybar-guard.sh"]="0:0:0755"',
     '  ["/usr/local/bin/avom-mcp"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-theme-apply.py"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-control-center"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-wallpaper-picker.sh"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-power-menu.sh"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-launcher.sh"]="0:0:0755"',
     '  ["/usr/local/bin/avom-desktop-probe.sh"]="0:0:0755"',
     '  ["/usr/local/bin/avom-diag-dump.sh"]="0:0:0755"',
     '  ["/etc/avom/avom.toml"]="0:0:0644"',

@@ -5,6 +5,11 @@ if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ "$(tty 2>/dev/nul
     export XDG_CURRENT_DESKTOP="Hyprland"
     export XDG_SESSION_TYPE="wayland"
     export XDG_SESSION_DESKTOP="Hyprland"
+    export QT_QPA_PLATFORM="wayland"
+    export MOZ_ENABLE_WAYLAND=1
+    if grep -qs "DRIVER=vmwgfx" /sys/class/drm/card*/device/uevent 2>/dev/null; then
+        export GSK_RENDERER="cairo"
+    fi
     if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
         export XDG_RUNTIME_DIR="/run/user/$(id -u)"
     fi

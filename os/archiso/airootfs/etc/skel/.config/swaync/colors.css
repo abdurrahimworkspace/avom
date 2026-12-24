@@ -1,0 +1,9 @@
+@define-color bg #0A0B12;
+@define-color panel rgba(19, 20, 32, 0.88);
+@define-color panel_solid #131420;
+@define-color border #242830;
+@define-color text #F5F5F3;
+@define-color muted #8E95A2;
+@define-color accent #A78BFA;
+@define-color accent_soft rgba(167, 139, 250, 0.18);
+@define-color ink #090A0C;

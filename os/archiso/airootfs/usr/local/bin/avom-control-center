@@ -1,0 +1,665 @@
+#!/usr/bin/env python3
+"""
+AVOM Control Center & Theme Studio (GTK4 + Libadwaita)
+CachyOS / Serpentinum inspired settings, hardware overview, live theme switcher,
+AI Prompt-to-Theme studio, wallpaper gallery, AVOM Guard audit panel, and app hub.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import os
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+# Auto-guard GTK4 OpenGL/DMABUF crash under VirtualBox vmwgfx/SVGA3D
+for _uevent in glob.glob("/sys/class/drm/card*/device/uevent"):
+    try:
+        if "DRIVER=vmwgfx" in Path(_uevent).read_text(encoding="utf-8", errors="ignore"):
+            os.environ.setdefault("GSK_RENDERER", "cairo")
+            break
+    except OSError:
+        pass
+
+if "--help" in sys.argv or "-h" in sys.argv:
+    print("AVOM Control Center & Theme Studio (GTK4/Libadwaita)")
+    print("Usage: avom-control-center")
+    sys.exit(0)
+
+import gi  # type: ignore
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+gi.require_version("Pango", "1.0")
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango  # type: ignore
+
+THEME_STATE = Path.home() / ".config" / "avom" / "theme.json"
+WALLPAPER_DIR = Path("/usr/share/backgrounds/avom")
+LOGO_SVG = Path("/usr/share/icons/avom/avom-continuum-architectural-dark.svg")
+THEME_SCRIPT = "/usr/local/bin/avom-theme-apply.py"
+AVOM_GUARD = "/usr/local/bin/avom-guard"
+
+PRESETS = [
+    ("astral-violet", "Astral Violet ★", "#A78BFA", "#0A0B12"),
+    ("champagne-titanium", "Champagne Titanium", "#D4AF6A", "#090A0C"),
+    ("glacier-frost", "Glacier Frost", "#7DD3FC", "#090A0C"),
+    ("pure-monolith", "Pure Monolith", "#F5F5F3", "#090A0C"),
+    ("sovereign-emerald", "Sovereign Emerald", "#34D399", "#0B1012"),
+    ("bronze-copper", "Bronze Copper", "#D98A5C", "#0E0C0B"),
+    ("alabaster-light", "Alabaster Light", "#6D28D9", "#F5F5F3"),
+]
+
+
+def load_theme_state() -> dict:
+    if THEME_STATE.is_file():
+        try:
+            return json.loads(THEME_STATE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {
+        "name": "astral-violet",
+        "surface": "#0A0B12",
+        "panel": "#131420",
+        "border": "#242830",
+        "text": "#F5F5F3",
+        "muted": "#8E95A2",
+        "accent": "#A78BFA",
+        "radius": 12,
+        "gaps": 8,
+        "wallpaper": str(WALLPAPER_DIR / "01-astral-horizon.png"),
+    }
+
+
+def read_hw_summary() -> list[tuple[str, str]]:
+    hostname = platform.node() or "avom-os"
+    kernel = platform.release()
+    cpu_model = "x86_64 CPU"
+    try:
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("model name"):
+                cpu_model = line.split(":", 1)[1].strip()
+                break
+    except OSError:
+        pass
+
+    ram_text = "Unknown"
+    try:
+        mem = {}
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8", errors="ignore").splitlines():
+            k, v = line.split(":", 1)
+            mem[k] = int(v.strip().split()[0])
+        total_gb = mem.get("MemTotal", 0) / (1024 * 1024)
+        avail_gb = mem.get("MemAvailable", 0) / (1024 * 1024)
+        used_gb = max(0.0, total_gb - avail_gb)
+        ram_text = f"{used_gb:.1f} GiB / {total_gb:.1f} GiB"
+    except Exception:
+        pass
+
+    gpu_drv = "wayland drm"
+    for p in sorted(glob.glob("/sys/class/drm/card*/device/uevent")):
+        try:
+            for line in Path(p).read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith("DRIVER="):
+                    gpu_drv = line.split("=", 1)[1]
+                    break
+        except OSError:
+            pass
+        if gpu_drv != "wayland drm":
+            break
+
+    guard_abi = "N/A"
+    try:
+        out = subprocess.check_output(
+            [AVOM_GUARD, "status", "--config", "/etc/avom/avom.toml"],
+            text=True,
+            stderr=subprocess.STDOUT,
+            timeout=3,
+        )
+        for line in out.splitlines():
+            if "landlock_abi" in line:
+                guard_abi = f"Landlock ABI v{line.split(':', 1)[1].strip()}"
+                break
+    except Exception:
+        pass
+
+    return [
+        ("Operating System", "AVOM OS · Arch Linux + Hyprland"),
+        ("Hostname", hostname),
+        ("Kernel", kernel),
+        ("Compositor", "Hyprland (Lua Config Engine)"),
+        ("Processor", cpu_model),
+        ("Memory", ram_text),
+        ("Display Driver", f"{gpu_drv} (GSK={os.environ.get('GSK_RENDERER', 'auto')})"),
+        ("Security Boundary", guard_abi),
+    ]
+
+
+class AvomControlCenter(Adw.Application):
+    def __init__(self) -> None:
+        super().__init__(application_id="org.avom.ControlCenter")
+        self.css_provider = Gtk.CssProvider()
+        self.status_banner: Gtk.Label | None = None
+        self.guard_view: Gtk.TextView | None = None
+
+    def do_activate(self) -> None:
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        self.apply_window_css()
+
+        win = Adw.ApplicationWindow(application=self)
+        win.set_title("AVOM Control Center")
+        win.set_default_size(720, 560)
+        win.add_css_class("avom-window")
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        header = Adw.HeaderBar()
+        title_lbl = Gtk.Label(label="AVOM Control Center · Studio")
+        title_lbl.add_css_class("avom-title")
+        header.set_title_widget(title_lbl)
+        outer.append(header)
+
+        main_split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        main_split.set_vexpand(True)
+
+        stack = Gtk.Stack()
+        stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        stack.set_hhomogeneous(False)
+        stack.set_vhomogeneous(False)
+        stack.set_hexpand(True)
+        stack.set_vexpand(True)
+
+        sidebar = Gtk.StackSidebar()
+        sidebar.set_stack(stack)
+        sidebar.set_size_request(136, -1)
+        sidebar.add_css_class("avom-sidebar")
+
+        stack.add_titled(self._build_overview_page(), "overview", "Overview")
+        stack.add_titled(self._build_themes_page(), "themes", "Themes & Style")
+        stack.add_titled(self._build_wallpapers_page(), "wallpapers", "Wallpapers")
+        stack.add_titled(self._build_guard_page(), "guard", "AVOM Guard")
+        stack.add_titled(self._build_apps_page(), "apps", "System & Apps")
+
+        main_split.append(sidebar)
+        main_split.append(stack)
+        outer.append(main_split)
+
+        self.status_banner = Gtk.Label(label="Ready · Astral Violet default branding active")
+        self.status_banner.set_xalign(0.0)
+        self.status_banner.set_ellipsize(Pango.EllipsizeMode.END)
+        self.status_banner.add_css_class("avom-status-bar")
+        outer.append(self.status_banner)
+
+        win.set_content(outer)
+        win.present()
+
+    def apply_window_css(self) -> None:
+        t = load_theme_state()
+        surface = t.get("surface", "#0A0B12")
+        panel = t.get("panel", "#131420")
+        border = t.get("border", "#242830")
+        text = t.get("text", "#F5F5F3")
+        muted = t.get("muted", "#8E95A2")
+        accent = t.get("accent", "#A78BFA")
+        ink = "#090A0C" if surface.upper() != "#F5F5F3" else "#FFFFFF"
+
+        css = f"""
+        .avom-window {{
+            background-color: {surface};
+            color: {text};
+            font-family: "Inter", "DejaVu Sans", sans-serif;
+        }}
+        .avom-title {{
+            font-weight: 700;
+            color: {accent};
+        }}
+        .avom-sidebar {{
+            background-color: {panel};
+            border-right: 1px solid {border};
+            padding: 6px;
+        }}
+        .avom-sidebar row {{
+            border-radius: 10px;
+            margin: 2px 4px;
+            padding: 7px 8px;
+        }}
+        .avom-sidebar row:selected {{
+            background-color: {accent};
+            color: {ink};
+            font-weight: 700;
+        }}
+        .avom-card {{
+            background-color: {panel};
+            border: 1px solid {border};
+            border-radius: 12px;
+            padding: 12px;
+        }}
+        .avom-heading {{
+            font-size: 16px;
+            font-weight: 700;
+            color: {accent};
+        }}
+        .avom-muted {{
+            color: {muted};
+            font-size: 12px;
+        }}
+        .avom-btn {{
+            background: {panel};
+            color: {text};
+            border: 1px solid {border};
+            border-radius: 10px;
+            padding: 8px 12px;
+        }}
+        .avom-btn:hover {{
+            border-color: {accent};
+        }}
+        .avom-accent-btn {{
+            background: {accent};
+            color: {ink};
+            font-weight: 700;
+            border-radius: 10px;
+            padding: 8px 14px;
+        }}
+        .avom-status-bar {{
+            background: {panel};
+            border-top: 1px solid {border};
+            padding: 6px 14px;
+            font-size: 12px;
+            color: {muted};
+        }}
+        """
+        self.css_provider.load_from_data(css.encode("utf-8"))
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display,
+                self.css_provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+            )
+
+    def _set_status(self, msg: str) -> None:
+        if self.status_banner is not None:
+            self.status_banner.set_text(msg)
+
+    def _launch_bg(self, cmd: list[str], label: str) -> None:
+        try:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            self._set_status(f"Launched {label}")
+        except Exception as exc:
+            self._set_status(f"Failed launching {label}: {exc}")
+
+    def _run_theme_cmd(self, extra_args: list[str], label: str) -> None:
+        try:
+            res = subprocess.run(
+                ["/usr/bin/python3", THEME_SCRIPT, *extra_args],
+                capture_output=True,
+                text=True,
+                timeout=8,
+            )
+            if res.returncode == 0:
+                self.apply_window_css()
+                self._set_status(f"Applied {label} live across Hyprland, Waybar, Dock, SwayNC, Rofi & Kitty")
+            else:
+                err = (res.stderr or res.stdout).strip()
+                self._set_status(f"Rejected: {err}")
+        except Exception as exc:
+            self._set_status(f"Theme update error: {exc}")
+
+    def _scrolled(self, child: Gtk.Widget) -> Gtk.ScrolledWindow:
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.set_propagate_natural_width(False)
+        sw.set_hexpand(True)
+        sw.set_vexpand(True)
+        sw.set_child(child)
+        return sw
+
+    def _build_overview_page(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+
+        hero = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        hero.add_css_class("avom-card")
+        if LOGO_SVG.is_file():
+            pic = Gtk.Image.new_from_file(str(LOGO_SVG))
+            pic.set_pixel_size(56)
+            pic.set_valign(Gtk.Align.CENTER)
+            hero.append(pic)
+
+        hero_txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        hero_txt.set_hexpand(True)
+        h1 = Gtk.Label(label="AVOM OS · Continuum Gate", xalign=0.0)
+        h1.add_css_class("avom-heading")
+        h1.set_wrap(True)
+        h1.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        h1.set_width_chars(1)
+        sub = Gtk.Label(
+            label="Autonomous Intelligence, Governed by Open-Source Deterministic Security\n"
+            "Arch Linux + Hyprland · Customizable Shell · Hardened Landlock Boundary",
+            xalign=0.0,
+        )
+        sub.add_css_class("avom-muted")
+        sub.set_wrap(True)
+        sub.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        sub.set_width_chars(1)
+        sub.set_hexpand(True)
+        hero_txt.append(h1)
+        hero_txt.append(sub)
+        hero.append(hero_txt)
+        box.append(hero)
+
+        hw_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        hw_card.add_css_class("avom-card")
+        hw_title = Gtk.Label(label="System Hardware & Security Profile", xalign=0.0)
+        hw_title.add_css_class("avom-heading")
+        hw_title.set_wrap(True)
+        hw_title.set_width_chars(1)
+        hw_card.append(hw_title)
+
+        grid = Gtk.Grid(column_spacing=10, row_spacing=5)
+        for idx, (k, v) in enumerate(read_hw_summary()):
+            kl = Gtk.Label(label=k, xalign=0.0)
+            kl.add_css_class("avom-muted")
+            vl = Gtk.Label(label=v, xalign=0.0)
+            vl.set_selectable(True)
+            vl.set_wrap(True)
+            vl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            vl.set_width_chars(1)
+            vl.set_hexpand(True)
+            grid.attach(kl, 0, idx, 1, 1)
+            grid.attach(vl, 1, idx, 1, 1)
+        hw_card.append(grid)
+        box.append(hw_card)
+
+        actions = Gtk.FlowBox()
+        actions.set_min_children_per_line(1)
+        actions.set_max_children_per_line(2)
+        actions.set_homogeneous(True)
+        actions.set_selection_mode(Gtk.SelectionMode.NONE)
+        actions.set_row_spacing(8)
+        actions.set_column_spacing(8)
+        for label, cmd in (
+            ("Chromium", ["/usr/local/bin/avom-browser.sh"]),
+            ("Files (Thunar)", ["thunar"]),
+            ("Terminal", ["/usr/local/bin/avom-kitty.sh"]),
+            ("System Monitor", ["/usr/local/bin/avom-kitty.sh", "--title", "AVOM System Monitor", "-e", "btop"]),
+        ):
+            btn = Gtk.Button(label=label)
+            btn.add_css_class("avom-btn")
+            btn.connect("clicked", lambda _b, c=cmd, l=label: self._launch_bg(c, l))
+            actions.append(btn)
+        box.append(actions)
+        return self._scrolled(box)
+
+    def _build_themes_page(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+
+        preset_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        preset_card.add_css_class("avom-card")
+        t1 = Gtk.Label(label="Official AVOM Color Presets", xalign=0.0)
+        t1.add_css_class("avom-heading")
+        t1.set_wrap(True)
+        t1.set_width_chars(1)
+        preset_card.append(t1)
+
+        flow = Gtk.FlowBox()
+        flow.set_max_children_per_line(2)
+        flow.set_min_children_per_line(1)
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_row_spacing(8)
+        flow.set_column_spacing(8)
+
+        for pid, title, acc, surf in PRESETS:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            swatch = Gtk.Label(label="●")
+            swatch.set_markup(f'<span foreground="{acc}" size="large">●</span>')
+            lbl = Gtk.Label(label=title, xalign=0.0)
+            row.append(swatch)
+            row.append(lbl)
+            btn = Gtk.Button()
+            btn.set_child(row)
+            btn.add_css_class("avom-btn")
+            btn.connect("clicked", lambda _b, p=pid, n=title: self._run_theme_cmd(["--preset", p], n))
+            flow.append(btn)
+
+        preset_card.append(flow)
+        box.append(preset_card)
+
+        custom_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        custom_card.add_css_class("avom-card")
+        t2 = Gtk.Label(label="Custom User Hex & AI Prompt-to-Theme", xalign=0.0)
+        t2.add_css_class("avom-heading")
+        t2.set_wrap(True)
+        t2.set_width_chars(1)
+        custom_card.append(t2)
+
+        hex_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        hex_entry = Gtk.Entry()
+        hex_entry.set_placeholder_text("Custom Accent Hex (e.g. #A78BFA or #34D399)")
+        hex_entry.set_text(load_theme_state().get("accent", "#A78BFA"))
+        hex_entry.set_width_chars(10)
+        hex_entry.set_hexpand(True)
+        hex_btn = Gtk.Button(label="Apply Hex")
+        hex_btn.add_css_class("avom-accent-btn")
+        hex_btn.connect(
+            "clicked",
+            lambda _b: self._run_theme_cmd(["--accent", hex_entry.get_text().strip()], f"custom accent {hex_entry.get_text().strip()}"),
+        )
+        hex_row.append(hex_entry)
+        hex_row.append(hex_btn)
+        custom_card.append(hex_row)
+
+        prompt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        prompt_entry = Gtk.Entry()
+        prompt_entry.set_placeholder_text("Prompt-to-Theme (e.g. 'tema emas mewah' or '#10B981') — anti-injection guarded")
+        prompt_entry.set_width_chars(10)
+        prompt_entry.set_hexpand(True)
+        prompt_btn = Gtk.Button(label="Apply Prompt")
+        prompt_btn.add_css_class("avom-btn")
+        prompt_btn.connect(
+            "clicked",
+            lambda _b: self._run_theme_cmd(["--prompt", prompt_entry.get_text()], f"prompt '{prompt_entry.get_text()}'"),
+        )
+        prompt_row.append(prompt_entry)
+        prompt_row.append(prompt_btn)
+        custom_card.append(prompt_row)
+        box.append(custom_card)
+
+        layout_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        layout_card.add_css_class("avom-card")
+        t3 = Gtk.Label(label="Hyprland Geometry (Radius & Gaps)", xalign=0.0)
+        t3.add_css_class("avom-heading")
+        t3.set_wrap(True)
+        t3.set_width_chars(1)
+        layout_card.append(t3)
+
+        cur = load_theme_state()
+        rad_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 20, 1)
+        rad_scale.set_value(float(cur.get("radius", 12)))
+        rad_scale.set_draw_value(True)
+        gap_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 2, 16, 1)
+        gap_scale.set_value(float(cur.get("gaps", 8)))
+        gap_scale.set_draw_value(True)
+
+        rad_lbl = Gtk.Label(label="Corner Radius (px)", xalign=0.0)
+        rad_lbl.add_css_class("avom-muted")
+        gap_lbl = Gtk.Label(label="Window Gaps (px)", xalign=0.0)
+        gap_lbl.add_css_class("avom-muted")
+
+        apply_geom = Gtk.Button(label="Apply Geometry Live")
+        apply_geom.add_css_class("avom-btn")
+        apply_geom.connect(
+            "clicked",
+            lambda _b: self._run_theme_cmd(
+                ["--radius", str(int(rad_scale.get_value())), "--gaps", str(int(gap_scale.get_value()))],
+                f"radius={int(rad_scale.get_value())} gaps={int(gap_scale.get_value())}",
+            ),
+        )
+        layout_card.append(rad_lbl)
+        layout_card.append(rad_scale)
+        layout_card.append(gap_lbl)
+        layout_card.append(gap_scale)
+        layout_card.append(apply_geom)
+        box.append(layout_card)
+
+        return self._scrolled(box)
+
+    def _build_wallpapers_page(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+
+        title = Gtk.Label(label="AVOM Built-in Wallpapers", xalign=0.0)
+        title.add_css_class("avom-heading")
+        title.set_wrap(True)
+        title.set_width_chars(1)
+        box.append(title)
+
+        flow = Gtk.FlowBox()
+        flow.set_min_children_per_line(1)
+        flow.set_max_children_per_line(2)
+        flow.set_homogeneous(True)
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_row_spacing(10)
+        flow.set_column_spacing(10)
+
+        imgs = sorted(WALLPAPER_DIR.glob("*.png")) if WALLPAPER_DIR.is_dir() else []
+        for img in imgs:
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            card.add_css_class("avom-card")
+            pic = Gtk.Picture.new_for_filename(str(img))
+            pic.set_size_request(160, 90)
+            pic.set_can_shrink(True)
+            pic.set_content_fit(Gtk.ContentFit.COVER)
+            lbl = Gtk.Label(label=img.stem, xalign=0.0)
+            lbl.set_wrap(True)
+            lbl.set_width_chars(1)
+            btn = Gtk.Button(label="Apply Wallpaper")
+            btn.add_css_class("avom-btn")
+            btn.connect("clicked", lambda _b, p=str(img), n=img.stem: self._run_theme_cmd(["--wallpaper", p], f"wallpaper {n}"))
+            card.append(pic)
+            card.append(lbl)
+            card.append(btn)
+            flow.append(card)
+
+        box.append(flow)
+        return self._scrolled(box)
+
+    def _refresh_guard(self) -> None:
+        if self.guard_view is None:
+            return
+        chunks = []
+        for cmd in (
+            [AVOM_GUARD, "status", "--state-dir", "/tmp/avom-state", "--config", "/etc/avom/avom.toml"],
+            [AVOM_GUARD, "audit", "verify", "--state-dir", "/tmp/avom-state"],
+        ):
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=4)
+                chunks.append((res.stdout + res.stderr).strip())
+            except Exception as exc:
+                chunks.append(f"Error running {' '.join(cmd)}: {exc}")
+        self.guard_view.get_buffer().set_text("\n\n".join(chunks))
+
+    def _build_guard_page(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+
+        title = Gtk.Label(label="AVOM Guard · Kernel Security & Audit", xalign=0.0)
+        title.add_css_class("avom-heading")
+        title.set_wrap(True)
+        title.set_width_chars(1)
+        box.append(title)
+
+        tv = Gtk.TextView()
+        tv.set_editable(False)
+        tv.set_monospace(True)
+        tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        tv.add_css_class("avom-card")
+        tv.set_vexpand(True)
+        self.guard_view = tv
+        box.append(tv)
+
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        ref = Gtk.Button(label="Refresh & Verify Audit Chain")
+        ref.add_css_class("avom-accent-btn")
+        ref.connect("clicked", lambda _b: self._refresh_guard())
+        btn_row.append(ref)
+        box.append(btn_row)
+
+        GLib.idle_add(lambda: (self._refresh_guard(), False)[1])
+        return self._scrolled(box)
+
+    def _build_apps_page(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+
+        title = Gtk.Label(label="Default Applications & System Utilities", xalign=0.0)
+        title.add_css_class("avom-heading")
+        title.set_wrap(True)
+        title.set_width_chars(1)
+        box.append(title)
+
+        apps = [
+            ("Chromium Web Browser", "Wayland web browser (auto-configured for VM & bare-metal)", ["/usr/local/bin/avom-browser.sh"]),
+            ("Thunar File Manager", "Lightweight desktop file manager with archive support", ["thunar"]),
+            ("AVOM Guard Terminal (Kitty)", "Hardware/Wayland terminal inside AVOM environment", ["/usr/local/bin/avom-kitty.sh"]),
+            ("System Monitor (Btop)", "Real-time CPU, memory, disk, and process monitor", ["/usr/local/bin/avom-kitty.sh", "--title", "AVOM System Monitor", "-e", "btop"]),
+            ("Text Editor (Mousepad)", "Fast desktop code and notes editor", ["mousepad"]),
+            ("Calculator (Galculator)", "Scientific & programmer desktop calculator", ["galculator"]),
+            ("Volume & Audio (Pavucontrol)", "PipeWire / PulseAudio device mixer", ["pavucontrol"]),
+            ("Network Manager", "Wi-Fi & wired interface settings", ["nm-connection-editor"]),
+            ("Wallpaper Picker", "Visual Rofi gallery switcher", ["/usr/local/bin/avom-wallpaper-picker.sh"]),
+            ("Lock Screen (Hyprlock)", "Lock session immediately", ["hyprlock"]),
+        ]
+
+        for name, desc, cmd in apps:
+            card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            card.add_css_class("avom-card")
+            info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            info.set_hexpand(True)
+            nl = Gtk.Label(label=name, xalign=0.0)
+            nl.set_wrap(True)
+            nl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            nl.set_width_chars(1)
+            nl.set_hexpand(True)
+            dl = Gtk.Label(label=desc, xalign=0.0)
+            dl.add_css_class("avom-muted")
+            dl.set_wrap(True)
+            dl.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            dl.set_width_chars(1)
+            dl.set_hexpand(True)
+            info.append(nl)
+            info.append(dl)
+            btn = Gtk.Button(label="Launch")
+            btn.add_css_class("avom-btn")
+            btn.connect("clicked", lambda _b, c=cmd, l=name: self._launch_bg(c, l))
+            card.append(info)
+            card.append(btn)
+            box.append(card)
+
+        return self._scrolled(box)
+
+
+def main() -> int:
+    app = AvomControlCenter()
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

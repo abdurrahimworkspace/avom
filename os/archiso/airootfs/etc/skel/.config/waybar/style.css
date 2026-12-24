@@ -1,56 +1,88 @@
+@import "colors.css";
+
 * {
     border: none;
     border-radius: 0;
-    font-family: "DejaVu Sans", sans-serif;
+    font-family: "Inter", "JetBrains Mono", "Symbols Nerd Font Mono", "DejaVu Sans", sans-serif;
     font-size: 13px;
     min-height: 0;
 }
 
 window#waybar {
-    background: rgba(10, 11, 18, 0.94);
-    border-bottom: 2px solid #A78BFA;
-    color: #E2E8F0;
+    background: transparent;
+    color: @text;
+}
+
+#custom-avom,
+#workspaces,
+#window,
+#clock,
+#custom-guard,
+#cpu,
+#memory,
+#pulseaudio,
+#custom-notif,
+#custom-power {
+    background: @panel;
+    border: 1px solid @border;
+    border-radius: 14px;
+    padding: 0 12px;
+    margin: 2px 3px;
+    color: @text;
 }
 
 #custom-avom {
-    color: #A78BFA;
-    font-weight: bold;
+    background: @accent_soft;
+    border-color: @accent;
+    color: @accent;
+    font-weight: 700;
     padding: 0 14px;
-    background: rgba(167, 139, 250, 0.14);
+}
+
+#workspaces {
+    padding: 2px 6px;
 }
 
 #workspaces button {
-    padding: 0 8px;
-    color: #94A3B8;
+    padding: 2px 8px;
+    margin: 2px 2px;
+    border-radius: 10px;
+    color: @muted;
     background: transparent;
 }
 
 #workspaces button.active {
-    color: #0A0B12;
-    background: #A78BFA;
-    font-weight: bold;
+    background: @accent;
+    color: @ink;
+    font-weight: 700;
+    min-width: 24px;
 }
 
 #window {
-    color: #CBD5E1;
-}
-
-#custom-guard {
-    color: #A78BFA;
-    background: rgba(167, 139, 250, 0.16);
-    border: 1px solid #A78BFA;
-    border-radius: 6px;
-    margin: 4px 6px;
-    padding: 0 10px;
-    font-weight: bold;
-}
-
-#cpu, #memory, #clock {
-    padding: 0 10px;
-    color: #E2E8F0;
+    color: @muted;
 }
 
 #clock {
-    color: #A78BFA;
-    font-weight: bold;
+    font-weight: 700;
+    color: @text;
+    border-color: @border;
+    padding: 0 16px;
+}
+
+#custom-guard {
+    background: @accent_soft;
+    border-color: @accent;
+    color: @accent;
+    font-weight: 700;
+}
+
+#custom-notif {
+    color: @accent;
+    padding: 0 12px;
+}
+
+#custom-power {
+    color: @accent;
+    font-weight: 700;
+    padding: 0 12px;
 }

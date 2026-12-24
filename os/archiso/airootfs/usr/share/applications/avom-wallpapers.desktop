@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AVOM Wallpapers
+Comment=Switch built-in AVOM 1080p wallpapers live
+Exec=/usr/local/bin/avom-wallpaper-picker.sh
+Icon=preferences-desktop-wallpaper
+Terminal=false
+Categories=Settings;DesktopSettings;

@@ -38,3 +38,7 @@ desktop.ini
 dist/
 *.iso
 *.iso.sha256
+
+# Local third-party reference videos
+referensi/
+*.mp4
