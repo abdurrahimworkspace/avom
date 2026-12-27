@@ -91,6 +91,23 @@ mpv
 pavucontrol
 btop
 fastfetch
+zram-generator
+earlyoom
+nftables
+scx-scheds
+wtype
+ydotool
+nmap
+tcpdump
+openbsd-netcat
+socat
+whois
+bind
+mtr
+strace
+ltrace
+lynis
+libnotify
 networkmanager
 network-manager-applet
 blueman
@@ -124,6 +141,16 @@ chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-power-menu.sh"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-launcher.sh"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-desktop-probe.sh"
 chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-diag-dump.sh"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-perf"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-pentest"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-killswitch.sh"
+chmod 0755 "$PROFILE_DIR/airootfs/usr/local/bin/avom-desktop-ctl"
+
+# Install canonical AVOM kernel performance, ZRAM, I/O scheduler, firewall, and AI slice configs
+install -Dm0644 "$REPO_ROOT/os/kernel/99-avom-performance.conf" "$PROFILE_DIR/airootfs/etc/sysctl.d/99-avom-performance.conf"
+install -Dm0644 "$REPO_ROOT/os/kernel/zram-generator.conf" "$PROFILE_DIR/airootfs/etc/systemd/zram-generator.conf"
+install -Dm0644 "$REPO_ROOT/os/kernel/60-avom-io-scheduler.rules" "$PROFILE_DIR/airootfs/etc/udev/rules.d/60-avom-io-scheduler.rules"
+install -Dm0644 "$REPO_ROOT/os/compat/app-profiles.toml" "$PROFILE_DIR/airootfs/usr/share/avom/compat/app-profiles.toml"
 
 # Install official AVOM Continuum Gate SVG logos and design tokens
 mkdir -p "$PROFILE_DIR/airootfs/usr/share/icons/avom" "$PROFILE_DIR/airootfs/opt/avom/design/brand"
@@ -142,12 +169,17 @@ done
 find "$PROFILE_DIR/airootfs/opt/avom" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 find "$PROFILE_DIR/airootfs/opt/avom" -type f -name "*.pyc" -delete 2>/dev/null || true
 
-# Enable avom-diag.service and NetworkManager in multi-user.target
+# Enable avom-diag.service, NetworkManager, nftables firewall, earlyoom, and mask sshd in multi-user.target
 mkdir -p "$PROFILE_DIR/airootfs/etc/systemd/system/multi-user.target.wants"
 ln -sf /etc/systemd/system/avom-diag.service \
   "$PROFILE_DIR/airootfs/etc/systemd/system/multi-user.target.wants/avom-diag.service"
 ln -sf /usr/lib/systemd/system/NetworkManager.service \
   "$PROFILE_DIR/airootfs/etc/systemd/system/multi-user.target.wants/NetworkManager.service"
+ln -sf /usr/lib/systemd/system/nftables.service \
+  "$PROFILE_DIR/airootfs/etc/systemd/system/multi-user.target.wants/nftables.service"
+ln -sf /usr/lib/systemd/system/earlyoom.service \
+  "$PROFILE_DIR/airootfs/etc/systemd/system/multi-user.target.wants/earlyoom.service"
+ln -sf /dev/null "$PROFILE_DIR/airootfs/etc/systemd/system/sshd.service"
 
 # Populate /home/avom from /etc/skel inside airootfs
 mkdir -p "$PROFILE_DIR/airootfs/home/avom"
@@ -175,7 +207,21 @@ perm_lines = [
     '  ["/usr/local/bin/avom-launcher.sh"]="0:0:0755"',
     '  ["/usr/local/bin/avom-desktop-probe.sh"]="0:0:0755"',
     '  ["/usr/local/bin/avom-diag-dump.sh"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-perf"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-pentest"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-killswitch.sh"]="0:0:0755"',
+    '  ["/usr/local/bin/avom-desktop-ctl"]="0:0:0755"',
     '  ["/etc/avom/avom.toml"]="0:0:0644"',
+    '  ["/etc/avom/pentest-scope.toml"]="0:0:0644"',
+    '  ["/etc/nftables.conf"]="0:0:0644"',
+    '  ["/etc/systemd/system/nftables.service.d/remain.conf"]="0:0:0644"',
+    '  ["/etc/systemd/resolved.conf.d/99-avom-no-llmnr.conf"]="0:0:0644"',
+    '  ["/etc/sysctl.d/99-avom-performance.conf"]="0:0:0644"',
+    '  ["/etc/systemd/zram-generator.conf"]="0:0:0644"',
+    '  ["/etc/udev/rules.d/60-avom-io-scheduler.rules"]="0:0:0644"',
+    '  ["/etc/default/earlyoom"]="0:0:0644"',
+    '  ["/etc/systemd/journald.conf.d/99-avom-journal.conf"]="0:0:0644"',
+    '  ["/etc/systemd/system/avom-ai.slice"]="0:0:0644"',
     '  ["/home/avom"]="1000:1000:0750"',
 ]
 home_root = Path("/tmp/archiso-profile/airootfs/home/avom")

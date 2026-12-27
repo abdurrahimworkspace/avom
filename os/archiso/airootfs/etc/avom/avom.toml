@@ -5,6 +5,11 @@
 default_level = "L0"
 max_level = "L2"
 allow_net = false
+deny_commands = ["nc", "ncat", "netcat", "socat", "ssh", "scp", "nmap", "tcpdump", "hydra", "sqlmap"]
 
 [sandbox]
 timeout_secs = 60
+max_cpu_secs = 60
+max_memory_mb = 2048
+max_procs = 512
+max_file_mb = 256

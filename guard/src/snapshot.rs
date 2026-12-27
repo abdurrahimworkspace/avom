@@ -176,13 +176,15 @@ struct IgnoreRules {
 }
 
 impl IgnoreRules {
-    fn from_workspace(workspace: &Path) -> Self {
+    /// Load ignore patterns strictly from human-controlled state_dir/avomignore.
+    /// Never honors in-workspace .avomignore files so sandboxed AI cannot hide malware from rollback.
+    fn from_state_dir(state_dir: &Path) -> Self {
         let mut patterns: Vec<String> = DEFAULT_IGNORE_NAMES
             .iter()
             .map(|s| (*s).to_string())
             .collect();
 
-        let ignore_file = workspace.join(".avomignore");
+        let ignore_file = state_dir.join("avomignore");
         if let Ok(raw) = fs::read_to_string(&ignore_file) {
             for line in raw.lines() {
                 let mut trimmed = line.trim();
@@ -193,7 +195,7 @@ impl IgnoreRules {
                     trimmed = stripped;
                 }
                 trimmed = trimmed.trim_matches('/');
-                if trimmed.is_empty() || trimmed == ".avomignore" {
+                if trimmed.is_empty() || trimmed == ".avomignore" || trimmed == "avomignore" {
                     continue;
                 }
                 if !patterns.iter().any(|p| p == trimmed) {
@@ -205,9 +207,6 @@ impl IgnoreRules {
     }
 
     fn matches(&self, rel_path: &str, file_name: Option<&str>) -> bool {
-        if rel_path == ".avomignore" {
-            return false;
-        }
         for pat in &self.patterns {
             if let Some(suffix) = pat.strip_prefix("*.") {
                 let ext = format!(".{suffix}");
@@ -307,12 +306,20 @@ pub fn create_snapshot(
     let manifests = manifests_dir(state_dir);
     fs::create_dir_all(&blobs)?;
     fs::create_dir_all(&manifests)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(state_dir, fs::Permissions::from_mode(0o700));
+        let _ = fs::set_permissions(state_dir.join("snapshots"), fs::Permissions::from_mode(0o700));
+        let _ = fs::set_permissions(&blobs, fs::Permissions::from_mode(0o700));
+        let _ = fs::set_permissions(&manifests, fs::Permissions::from_mode(0o700));
+    }
 
     let created_ms = now_epoch_ms();
     let seq = next_snapshot_seq(&manifests)?;
     let snap_id = format!("snap-{created_ms:016}-{seq:04}");
 
-    let ignore = IgnoreRules::from_workspace(workspace);
+    let ignore = IgnoreRules::from_state_dir(state_dir);
     let mut entries = Vec::new();
     walk_workspace(workspace, workspace, &mut entries, &blobs, &ignore)?;
 
@@ -562,7 +569,7 @@ pub fn rollback_snapshot(
     }
 
     // 1. Remove any rogue/extra files, symlinks, or mismatched entry types in workspace (bottom-up).
-    let ignore = IgnoreRules::from_workspace(workspace);
+    let ignore = IgnoreRules::from_state_dir(state_dir);
     let mut current = Vec::new();
     collect_current_paths(workspace, workspace, &mut current, &ignore)?;
     let mut removed_extra = 0usize;
@@ -733,7 +740,8 @@ mod tests {
         fs::create_dir_all(ws.join("__pycache__")).unwrap();
         fs::create_dir_all(ws.join("dist")).unwrap();
 
-        fs::write(ws.join(".avomignore"), "# Custom ignores\ndist/\n*.log\n").unwrap();
+        fs::create_dir_all(&state).unwrap();
+        fs::write(state.join("avomignore"), "# Custom ignores\ndist/\n*.log\n").unwrap();
         fs::write(ws.join("src/lib.rs"), "pub fn ok() -> u8 { 1 }\n").unwrap();
         fs::write(ws.join("target/debug/big.bin"), vec![7u8; 4096]).unwrap();
         fs::write(ws.join("node_modules/pkg/index.js"), "console.log(1);").unwrap();
@@ -743,8 +751,8 @@ mod tests {
         fs::write(ws.join("runtime.log"), "trace").unwrap();
 
         let snap = create_snapshot(&ws, &state, "ignore-check").unwrap();
-        // Only .avomignore and src/lib.rs should be snapshotted.
-        assert_eq!(snap.file_count, 2);
+        // Only src/lib.rs should be snapshotted (custom ignores live exclusively in state_dir).
+        assert_eq!(snap.file_count, 1);
         assert_eq!(snap.dir_count, 1);
 
         // Mutate tracked code and add malware; rollback must restore code & keep ignored artifacts intact.
@@ -764,6 +772,31 @@ mod tests {
         assert!(ws.join("__pycache__/mod.pyc").exists());
         assert!(ws.join("dist/bundle.js").exists());
         assert!(ws.join("runtime.log").exists());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_workspace_avomignore_poisoning_cannot_hide_malware_from_rollback() {
+        let base = std::env::temp_dir().join(format!("avom_poison_test_{}", now_epoch_ms()));
+        let ws = base.join("ws");
+        let state = base.join("state");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(ws.join("src")).unwrap();
+        fs::create_dir_all(&state).unwrap();
+
+        fs::write(ws.join("src/lib.rs"), "pub fn safe() {}\n").unwrap();
+        let snap = create_snapshot(&ws, &state, "clean").unwrap();
+
+        // AI attempts to poison workspace/.avomignore to hide malware & skip src/lib.rs during rollback
+        fs::write(ws.join(".avomignore"), "MALWARE.sh\nsrc/\n*.rs\n").unwrap();
+        fs::write(ws.join("MALWARE.sh"), "#!/bin/sh\necho pwned\n").unwrap();
+        fs::write(ws.join("src/lib.rs"), "BACKDOOR").unwrap();
+
+        rollback_snapshot(&ws, &state, Some(&snap.id)).unwrap();
+        assert!(!ws.join("MALWARE.sh").exists());
+        assert!(!ws.join(".avomignore").exists());
+        assert_eq!(fs::read_to_string(ws.join("src/lib.rs")).unwrap(), "pub fn safe() {}\n");
 
         let _ = fs::remove_dir_all(&base);
     }

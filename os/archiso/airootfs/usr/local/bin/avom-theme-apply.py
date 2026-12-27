@@ -227,10 +227,18 @@ def resolve_palette(args: argparse.Namespace, current: dict[str, Any]) -> dict[s
         resolved["name"] = f"custom-surface-{surf_hex[1:].lower()}"
 
     if args.wallpaper:
-        wp = str(Path(args.wallpaper).expanduser())
-        if not os.path.isfile(wp):
-            raise FileNotFoundError(f"Wallpaper not found: {wp}")
-        resolved["wallpaper"] = wp
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in args.wallpaper):
+            raise ValueError("Wallpaper path contains forbidden control characters")
+        wp_path = Path(args.wallpaper).expanduser().resolve(strict=True)
+        if wp_path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+            raise ValueError(f"Unsupported wallpaper image extension: {wp_path.suffix}")
+        hdr = wp_path.read_bytes()[:16]
+        is_png = hdr.startswith(b"\x89PNG\r\n\x1a\n")
+        is_jpg = hdr.startswith(b"\xff\xd8\xff")
+        is_webp = len(hdr) >= 12 and hdr[:4] == b"RIFF" and hdr[8:12] == b"WEBP"
+        if not (is_png or is_jpg or is_webp):
+            raise ValueError(f"Invalid image header for wallpaper: {wp_path}")
+        resolved["wallpaper"] = str(wp_path)
 
     if args.radius is not None:
         if not (0 <= args.radius <= 20):

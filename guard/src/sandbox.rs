@@ -5,8 +5,10 @@ use std::path::Path;
 pub struct SandboxCapabilities {
     pub platform: &'static str,
     pub landlock_abi: i32,
+    pub landlock_scope_supported: bool,
     pub netns_available: bool,
     pub no_new_privs_supported: bool,
+    pub seccomp_available: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -65,7 +67,9 @@ pub struct SandboxConfig {
 pub struct SandboxOutcome {
     pub exit_code: i32,
     pub landlock_abi: i32,
+    pub scope_isolated: bool,
     pub netns_isolated: bool,
+    pub seccomp_active: bool,
     pub timed_out: bool,
 }
 
@@ -167,11 +171,15 @@ mod linux_impl {
     const SYS_LANDLOCK_ADD_RULE: c_long = 445;
     const SYS_LANDLOCK_RESTRICT_SELF: c_long = 446;
     const SYS_OPENAT: c_long = 257;
+    const SYS_SECCOMP: c_long = 317;
 
     const AT_FDCWD: c_int = -100;
     const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1;
     const LANDLOCK_RULE_PATH_BENEATH: u32 = 1;
+    const LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET: u64 = 1 << 0;
+    const LANDLOCK_SCOPE_SIGNAL: u64 = 1 << 1;
 
+    const PR_SET_DUMPABLE: c_int = 4;
     const PR_SET_NO_NEW_PRIVS: c_int = 38;
     const CLONE_NEWUSER: c_int = 0x1000_0000;
     const CLONE_NEWNET: c_int = 0x4000_0000;
@@ -179,8 +187,102 @@ mod linux_impl {
     // Linux x86_64 setrlimit resource IDs (asm-generic/resource.h)
     const RLIMIT_CPU: c_int = 0;
     const RLIMIT_FSIZE: c_int = 1;
+    const RLIMIT_CORE: c_int = 4;
     const RLIMIT_NPROC: c_int = 6;
     const RLIMIT_AS: c_int = 9;
+
+    const SECCOMP_SET_MODE_FILTER: u32 = 1;
+    const AUDIT_ARCH_X86_64: u32 = 0xC000_003E;
+    const SECCOMP_RET_KILL_PROCESS: u32 = 0x8000_0000;
+    const SECCOMP_RET_ERRNO_EPERM: u32 = 0x0005_0001;
+    const SECCOMP_RET_ALLOW: u32 = 0x7FFF_0000;
+
+    const BPF_LD_W_ABS: u16 = 0x20;
+    const BPF_JMP_JEQ_K: u16 = 0x15;
+    const BPF_RET_K: u16 = 0x06;
+
+    // Exact Linux x86_64 syscall numbers verified from <asm/unistd_64.h>
+    pub const BLOCKED_SYSCALLS_X86_64: &[u32] = &[
+        101, // ptrace
+        112, // setsid (prevent abandoning AVOM process group)
+        155, // pivot_root
+        165, // mount
+        166, // umount2
+        167, // swapon
+        168, // swapoff
+        169, // reboot
+        175, // init_module
+        176, // delete_module
+        246, // kexec_load
+        248, // add_key
+        249, // request_key
+        250, // keyctl
+        272, // unshare
+        298, // perf_event_open
+        308, // setns
+        310, // process_vm_readv
+        311, // process_vm_writev
+        313, // finit_module
+        320, // kexec_file_load
+        321, // bpf
+        323, // userfaultfd
+        425, // io_uring_setup
+    ];
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct SockFilter {
+        pub code: u16,
+        pub jt: u8,
+        pub jf: u8,
+        pub k: u32,
+    }
+
+    #[repr(C)]
+    struct SockFprog {
+        len: u16,
+        filter: *const SockFilter,
+    }
+
+    const _: () = assert!(std::mem::size_of::<SockFilter>() == 8);
+
+    pub fn build_seccomp_x86_64_filter() -> Vec<SockFilter> {
+        let mut insns = Vec::with_capacity(4 + BLOCKED_SYSCALLS_X86_64.len() + 2);
+        // [0] Load seccomp_data.arch (offset 4)
+        insns.push(SockFilter { code: BPF_LD_W_ABS, jt: 0, jf: 0, k: 4 });
+        // [1] Ensure x86_64 ABI, else kill
+        insns.push(SockFilter { code: BPF_JMP_JEQ_K, jt: 1, jf: 0, k: AUDIT_ARCH_X86_64 });
+        // [2] Kill wrong architecture
+        insns.push(SockFilter { code: BPF_RET_K, jt: 0, jf: 0, k: SECCOMP_RET_KILL_PROCESS });
+        // [3] Load seccomp_data.nr (offset 0)
+        insns.push(SockFilter { code: BPF_LD_W_ABS, jt: 0, jf: 0, k: 0 });
+        // [4 .. 4+N] Compare against dangerous syscalls and jump to final EPERM instruction
+        let n = BLOCKED_SYSCALLS_X86_64.len();
+        for (idx, &nr) in BLOCKED_SYSCALLS_X86_64.iter().enumerate() {
+            let jt = (n - idx) as u8;
+            insns.push(SockFilter { code: BPF_JMP_JEQ_K, jt, jf: 0, k: nr });
+        }
+        // [4+N] Default ALLOW
+        insns.push(SockFilter { code: BPF_RET_K, jt: 0, jf: 0, k: SECCOMP_RET_ALLOW });
+        // [4+N+1] Return EPERM
+        insns.push(SockFilter { code: BPF_RET_K, jt: 0, jf: 0, k: SECCOMP_RET_ERRNO_EPERM });
+        insns
+    }
+
+    #[repr(C)]
+    struct LandlockRulesetAttrV1 {
+        handled_access_fs: u64,
+    }
+
+    #[repr(C)]
+    struct LandlockRulesetAttrV6 {
+        handled_access_fs: u64,
+        handled_access_net: u64,
+        scoped: u64,
+    }
+
+    const _: () = assert!(std::mem::size_of::<LandlockRulesetAttrV1>() == 8);
+    const _: () = assert!(std::mem::size_of::<LandlockRulesetAttrV6>() == 24);
 
     #[repr(C)]
     struct RLimit {
@@ -206,6 +308,7 @@ mod linux_impl {
     const FILE_ONLY_MASK: u64 =
         LL_ACCESS_FS_EXECUTE | LL_ACCESS_FS_WRITE_FILE | LL_ACCESS_FS_READ_FILE | LL_ACCESS_FS_TRUNCATE;
 
+    #[allow(dead_code)]
     #[repr(C)]
     struct LandlockRulesetAttr {
         handled_access_fs: u64,
@@ -433,11 +536,16 @@ mod linux_impl {
     pub fn probe_capabilities() -> SandboxCapabilities {
         let abi = query_landlock_abi();
         let netns_available = probe_userns_netns();
+        let seccomp_available = fs::read_to_string("/proc/self/status")
+            .map(|s| s.lines().any(|l| l.starts_with("Seccomp:")))
+            .unwrap_or(false);
         SandboxCapabilities {
             platform: "linux",
             landlock_abi: abi,
+            landlock_scope_supported: abi >= 6,
             netns_available,
             no_new_privs_supported: true,
+            seccomp_available,
         }
     }
 
@@ -476,6 +584,11 @@ mod linux_impl {
             .join("tmp")
             .join(format!("run-{}-{}", std::process::id(), now_epoch_ms()));
         fs::create_dir_all(&run_tmp)?;
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&canonical_state, fs::Permissions::from_mode(0o700));
+            let _ = fs::set_permissions(&run_tmp, fs::Permissions::from_mode(0o700));
+        }
 
         // Pre-compute all Landlock rules in parent (no allocations in pre_exec!).
         let mut rules = Vec::<RuleSpec>::new();
@@ -562,6 +675,9 @@ mod linux_impl {
 
         let isolate_net = !cfg.network_enabled;
         let rlimits = cfg.rlimits;
+        let scope_isolated = abi >= 6;
+        let seccomp_insns = build_seccomp_x86_64_filter();
+        let seccomp_active = cfg!(target_arch = "x86_64");
 
         let mut cmd = Command::new(&cfg.command[0]);
         if cfg.command.len() > 1 {
@@ -569,7 +685,7 @@ mod linux_impl {
         }
         cmd.current_dir(&canonical_ws);
 
-        // Scrub ALL host environment variables and restore only safe minimal vars
+        // Scrub ALL host environment variables and pin a deterministic safe PATH
         cmd.env_clear();
         for key in ["LANG", "LC_ALL", "TERM"] {
             if let Ok(val) = std::env::var(key) {
@@ -578,9 +694,7 @@ mod linux_impl {
                 }
             }
         }
-        let path_val = std::env::var("PATH")
-            .unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".to_string());
-        cmd.env("PATH", path_val);
+        cmd.env("PATH", "/usr/local/bin:/usr/bin:/bin");
         cmd.env("HOME", &canonical_ws);
         cmd.env("TMPDIR", &run_tmp);
         cmd.env("TMP", &run_tmp);
@@ -595,6 +709,7 @@ mod linux_impl {
                 }
 
                 // 1. Network namespace isolation (unprivileged userns + netns)
+                // Must run BEFORE PR_SET_DUMPABLE=0 because non-dumpable sets /proc/self/* owner to root.
                 if isolate_net {
                     if unshare(CLONE_NEWUSER | CLONE_NEWNET) != 0 {
                         return Err(io::Error::last_os_error());
@@ -610,16 +725,36 @@ mod linux_impl {
                     }
                 }
 
-                // 2. Create Landlock ruleset
-                let attr = LandlockRulesetAttr {
-                    handled_access_fs: handled_fs,
+                // Disable ptrace inspection and core dumps on sandboxed child
+                if prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                apply_rlimit(RLIMIT_CORE, 0)?;
+
+                // 2. Create Landlock ruleset (with ABI v6+ signal & abstract UNIX socket scope when supported)
+                let ruleset_fd = if abi >= 6 {
+                    let attr = LandlockRulesetAttrV6 {
+                        handled_access_fs: handled_fs,
+                        handled_access_net: 0,
+                        scoped: LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET | LANDLOCK_SCOPE_SIGNAL,
+                    };
+                    syscall(
+                        SYS_LANDLOCK_CREATE_RULESET,
+                        &attr as *const LandlockRulesetAttrV6,
+                        std::mem::size_of::<LandlockRulesetAttrV6>(),
+                        0u32,
+                    ) as c_int
+                } else {
+                    let attr = LandlockRulesetAttrV1 {
+                        handled_access_fs: handled_fs,
+                    };
+                    syscall(
+                        SYS_LANDLOCK_CREATE_RULESET,
+                        &attr as *const LandlockRulesetAttrV1,
+                        std::mem::size_of::<LandlockRulesetAttrV1>(),
+                        0u32,
+                    ) as c_int
                 };
-                let ruleset_fd = syscall(
-                    SYS_LANDLOCK_CREATE_RULESET,
-                    &attr as *const LandlockRulesetAttr,
-                    std::mem::size_of::<LandlockRulesetAttr>(),
-                    0u32,
-                ) as c_int;
                 if ruleset_fd < 0 {
                     return Err(io::Error::last_os_error());
                 }
@@ -655,7 +790,7 @@ mod linux_impl {
                     }
                 }
 
-                // 4. Lock privileges permanently before Landlock restrict_self
+                // 4. Lock privileges permanently before Landlock restrict_self & Seccomp-BPF
                 if prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
                     let err = io::Error::last_os_error();
                     close(ruleset_fd);
@@ -682,6 +817,24 @@ mod linux_impl {
                 }
                 if let Some(mb) = rlimits.max_memory_mb {
                     apply_rlimit(RLIMIT_AS, mb.saturating_mul(1024 * 1024))?;
+                }
+
+                // 7. Enforce Seccomp-BPF filter as final step before exec
+                #[cfg(target_arch = "x86_64")]
+                {
+                    let prog = SockFprog {
+                        len: seccomp_insns.len() as u16,
+                        filter: seccomp_insns.as_ptr(),
+                    };
+                    if syscall(
+                        SYS_SECCOMP,
+                        SECCOMP_SET_MODE_FILTER as c_long,
+                        0 as c_long,
+                        &prog as *const SockFprog,
+                    ) != 0
+                    {
+                        return Err(io::Error::last_os_error());
+                    }
                 }
                 Ok(())
             });
@@ -745,7 +898,9 @@ mod linux_impl {
         Ok(SandboxOutcome {
             exit_code,
             landlock_abi: abi,
+            scope_isolated,
             netns_isolated: isolate_net,
+            seccomp_active,
             timed_out,
         })
     }
@@ -759,8 +914,10 @@ mod fallback_impl {
         SandboxCapabilities {
             platform: std::env::consts::OS,
             landlock_abi: 0,
+            landlock_scope_supported: false,
             netns_available: false,
             no_new_privs_supported: false,
+            seccomp_available: false,
         }
     }
 
@@ -836,5 +993,27 @@ mod tests {
         assert!(is_secret_path(Path::new("/home/u/.aws/credentials")));
         assert!(!is_secret_path(Path::new("/ws/src/main.rs")));
         assert!(!is_secret_path(Path::new("/ws/public/notes.txt")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn test_seccomp_x86_64_filter_layout_and_jump_offsets() {
+        let filter = linux_impl::build_seccomp_x86_64_filter();
+        let n = linux_impl::BLOCKED_SYSCALLS_X86_64.len();
+        assert_eq!(filter.len(), 4 + n + 2);
+        let allow_idx = 4 + n;
+        let deny_idx = 4 + n + 1;
+        assert_eq!(filter[1].jt, 1);
+        assert_eq!(filter[2].k, 0x8000_0000);
+        for i in 0..n {
+            let insn_pos = 4 + i;
+            let jump_dest = insn_pos + 1 + (filter[insn_pos].jt as usize);
+            assert_eq!(jump_dest, deny_idx, "mismatch at syscall index {i}");
+        }
+        assert_eq!(filter[allow_idx].k, 0x7FFF_0000);
+        assert_eq!(filter[deny_idx].k, 0x0005_0001);
+        // Ensure ptrace (101) and setsid (112) are explicitly present
+        assert!(linux_impl::BLOCKED_SYSCALLS_X86_64.contains(&101));
+        assert!(linux_impl::BLOCKED_SYSCALLS_X86_64.contains(&112));
     }
 }

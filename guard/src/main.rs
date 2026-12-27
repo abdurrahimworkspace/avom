@@ -124,12 +124,24 @@ fn cmd_status(args: &[String]) -> Result<i32, String> {
     println!("  platform       : {}", caps.platform);
     println!("  landlock_abi   : {}", caps.landlock_abi);
     println!(
+        "  landlock_scope : {}",
+        if caps.landlock_scope_supported {
+            "OK (ABI >= 6)"
+        } else {
+            "UNAVAILABLE"
+        }
+    );
+    println!(
         "  userns_netns   : {}",
         if caps.netns_available { "OK" } else { "UNAVAILABLE" }
     );
     println!(
         "  no_new_privs   : {}",
         if caps.no_new_privs_supported { "OK" } else { "UNAVAILABLE" }
+    );
+    println!(
+        "  seccomp_bpf    : {}",
+        if caps.seccomp_available { "OK" } else { "UNAVAILABLE" }
     );
 
     if let Some(state) = state_dir {
@@ -181,6 +193,21 @@ fn cmd_status(args: &[String]) -> Result<i32, String> {
         }
     }
     Ok(0)
+}
+
+fn enforce_ceiling(
+    name: &str,
+    cli: Option<u64>,
+    cfg: Option<u64>,
+) -> Result<Option<u64>, String> {
+    if let (Some(c), Some(limit)) = (cli, cfg) {
+        if c > limit {
+            return Err(format!(
+                "Requested {name} ({c}) exceeds human-configured avom.toml ceiling ({limit})."
+            ));
+        }
+    }
+    Ok(cli.or(cfg))
 }
 
 fn parse_bounded_u64(flag: &str, val: &str, min: u64, max: u64) -> Result<u64, String> {
@@ -277,12 +304,44 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
     let lvl = level
         .or(cfg.default_level)
         .ok_or("Missing --level (and no default_level configured in avom.toml)")?;
-    let effective_timeout = cli_timeout.or(cfg.timeout_secs);
-    let effective_rlimits = ResourceLimits {
-        max_cpu_secs: cli_cpu.or(cfg.max_cpu_secs),
-        max_memory_mb: cli_mem_mb.or(cfg.max_memory_mb),
-        max_procs: cli_procs.or(cfg.max_procs),
-        max_file_mb: cli_file_mb.or(cfg.max_file_mb),
+    let taint_strs: Vec<String> = taints.iter().map(|t| t.as_str().to_string()).collect();
+
+    let ceiling_check = || -> Result<(Option<u64>, ResourceLimits), String> {
+        let timeout = enforce_ceiling("timeout_secs", cli_timeout, cfg.timeout_secs)?;
+        let limits = ResourceLimits {
+            max_cpu_secs: enforce_ceiling("max_cpu_secs", cli_cpu, cfg.max_cpu_secs)?,
+            max_memory_mb: enforce_ceiling("max_memory_mb", cli_mem_mb, cfg.max_memory_mb)?,
+            max_procs: enforce_ceiling("max_procs", cli_procs, cfg.max_procs)?,
+            max_file_mb: enforce_ceiling("max_file_mb", cli_file_mb, cfg.max_file_mb)?,
+        };
+        Ok((timeout, limits))
+    }();
+
+    let (effective_timeout, effective_rlimits) = match ceiling_check {
+        Ok(pair) => pair,
+        Err(reason) => {
+            let entry = append_entry(
+                &state,
+                AuditEntryInput {
+                    action: "run".into(),
+                    level: lvl.as_str().into(),
+                    taints: taint_strs.clone(),
+                    decision: "DENY".into(),
+                    reason: reason.clone(),
+                    workspace: canonical_or_raw(&ws),
+                    command: command.clone(),
+                    snapshot_id: None,
+                    exit_code: Some(126),
+                },
+            )
+            .map_err(|e| format!("Audit write failed: {e}"))?;
+
+            eprintln!("[AVOM Guard] DENIED");
+            eprintln!("  level     : {lvl}");
+            eprintln!("  reason    : {reason}");
+            eprintln!("  audit_seq : #{} ({})", entry.seq, &entry.entry_hash[..16]);
+            return Ok(126);
+        }
     };
 
     let req = PolicyRequest {
@@ -296,7 +355,6 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         extra_deny_commands: cfg.deny_commands.clone(),
     };
     let decision = evaluate_policy(&req);
-    let taint_strs: Vec<String> = taints.iter().map(|t| t.as_str().to_string()).collect();
 
     if !decision.allowed {
         let entry = append_entry(
@@ -393,8 +451,10 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
         if taint_strs.is_empty() { "NONE".into() } else { taint_strs.join(",") }
     );
     eprintln!(
-        "  sandbox     : Landlock ABI v{} | NetNS={} | NoNewPrivs=1",
+        "  sandbox     : Landlock ABI v{} | Scope={} | Seccomp={} | NetNS={} | NoNewPrivs=1 | Dumpable=0",
         outcome.landlock_abi,
+        if outcome.scope_isolated { "SIGNAL+UNIX" } else { "NONE" },
+        if outcome.seccomp_active { "ACTIVE" } else { "NONE" },
         if outcome.netns_isolated { "ISOLATED" } else { "OPEN" }
     );
     if let Some(secs) = effective_timeout {

@@ -1,0 +1,2 @@
+# AVOM OS EarlyOOM Policy: keep compositor, bar, dock, and security boundary alive under RAM pressure
+EARLYOOM_ARGS="-r 60 -m 5 -s 10 --avoid '(^|/)(Hyprland|waybar|swaync|nwg-dock-hyprland|avom-guard|avom-mcp|systemd)$' --prefer '(^|/)(chromium|python3)$'"

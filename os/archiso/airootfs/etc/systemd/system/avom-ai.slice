@@ -1,0 +1,10 @@
+[Unit]
+Description=AVOM AI Workload Isolation Slice (protects desktop responsiveness)
+Documentation=man:systemd.slice(5)
+
+[Slice]
+MemoryHigh=50%
+MemoryMax=70%
+CPUWeight=50
+IOWeight=50
+TasksMax=512

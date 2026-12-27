@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""
+AVOM OS Governed Wayland Desktop Automation Bridge (`avom-desktop-ctl`).
+
+Allows AI agents to inspect open windows, launch clean apps, switch focus, capture
+screen context, and type text via Hyprland + FocusGuard + Physical Kill-Switch.
+Enforces strict security boundaries:
+1. Immediate halt when physical kill-switch (`SUPER+ESC`, ai-paused.lock) is active.
+2. FocusGuard blocks capture/focus/typing on password managers, banking, polkit, pinentry, L3 gates.
+3. Blocks privilege escalators (`sudo`, `doas`, `pkexec`, `su`) and online anti-cheat titles.
+4. Screenshot writes are confined to $HOME/workspace or /tmp with strict PNG filename check.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+LOCK_FILE = Path.home() / ".local" / "state" / "avom-guard" / "ai-paused.lock"
+
+SENSITIVE_PATTERNS = (
+    "keepass",
+    "1password",
+    "bitwarden",
+    "gnome-keyring",
+    "polkit",
+    "pinentry",
+    "bank",
+    "login",
+    "oauth",
+    "password",
+    "wallet",
+    "sudo",
+    "avom-l3-gate",
+)
+
+BLOCKED_LAUNCH_TOKENS = (
+    "sudo",
+    "su",
+    "pkexec",
+    "doas",
+    "pubg",
+    "valorant",
+    "vanguard",
+    "battleye",
+    "easyanticheat",
+    "faceit",
+    "bluestacks",
+)
+
+
+def _load_broker_patterns() -> tuple[str, ...]:
+    try:
+        broker_dir = "/opt/avom/broker"
+        if os.path.isdir(broker_dir) and broker_dir not in sys.path:
+            sys.path.insert(0, broker_dir)
+        from avom_broker.input_broker import SENSITIVE_WINDOW_PATTERNS  # type: ignore
+
+        return tuple(set(SENSITIVE_PATTERNS) | set(SENSITIVE_WINDOW_PATTERNS))
+    except Exception:
+        return SENSITIVE_PATTERNS
+
+
+ALL_SENSITIVE_PATTERNS = _load_broker_patterns()
+
+
+def is_killswitch_paused() -> bool:
+    return LOCK_FILE.is_file()
+
+
+def classify_window_sensitivity(win: dict[str, Any]) -> str | None:
+    cls = str(win.get("class") or win.get("initialClass") or "")
+    title = str(win.get("title") or win.get("initialTitle") or "")
+    haystack = f"{cls} {title}".lower()
+    for pat in ALL_SENSITIVE_PATTERNS:
+        if pat in haystack:
+            return pat
+    return None
+
+
+def _hypr_json(subcmd: str) -> Any:
+    res = subprocess.run(["hyprctl", subcmd, "-j"], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"hyprctl {subcmd} -j failed: {res.stderr.strip()}")
+    return json.loads(res.stdout)
+
+
+def cmd_status(as_json: bool) -> int:
+    payload = {
+        "wayland_display": os.environ.get("WAYLAND_DISPLAY", ""),
+        "hyprland_signature": bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")),
+        "killswitch_paused": is_killswitch_paused(),
+        "has_hyprctl": bool(shutil.which("hyprctl")),
+        "has_wtype": bool(shutil.which("wtype")),
+        "has_grim": bool(shutil.which("grim")),
+        "focus_guard_patterns": len(ALL_SENSITIVE_PATTERNS),
+        "blocked_anticheat_or_escalation": list(BLOCKED_LAUNCH_TOKENS),
+    }
+    if as_json:
+        print(json.dumps(payload, indent=2))
+    else:
+        print("[AVOM Desktop Automation Bridge]")
+        print(f"  Kill-Switch : {'PAUSED' if payload['killswitch_paused'] else 'ARMED'}")
+        print(f"  Hyprland IPC: {'OK' if payload['hyprland_signature'] else 'OFFLINE'}")
+        print(f"  Tools       : hyprctl={payload['has_hyprctl']} wtype={payload['has_wtype']} grim={payload['has_grim']}")
+        print(f"  FocusGuard  : active ({payload['focus_guard_patterns']} protected patterns)")
+    return 0
+
+
+def _require_unpaused() -> None:
+    if is_killswitch_paused():
+        raise PermissionError("AI desktop automation is PAUSED by physical Kill-Switch (SUPER+ESC).")
+
+
+def cmd_windows(as_json: bool) -> int:
+    clients = _hypr_json("clients")
+    rows = []
+    for c in clients:
+        sens = classify_window_sensitivity(c)
+        rows.append(
+            {
+                "address": c.get("address", ""),
+                "class": c.get("class", ""),
+                "title": c.get("title", ""),
+                "workspace": (c.get("workspace") or {}).get("id"),
+                "sensitive": sens is not None,
+                "protected_reason": sens,
+            }
+        )
+    if as_json:
+        print(json.dumps(rows, indent=2))
+    else:
+        for r in rows:
+            tag = f"PROTECTED:{r['protected_reason']}" if r["sensitive"] else "AUTOMATABLE"
+            print(f"{r['address']} ws={r['workspace']} [{tag}] {r['class']} — {r['title']}")
+    return 0
+
+
+def cmd_launch(cmdline: list[str]) -> int:
+    _require_unpaused()
+    if not cmdline:
+        raise ValueError("Missing command to launch.")
+    joined_lower = " ".join(cmdline).lower()
+    base = Path(cmdline[0]).name.lower()
+    for blocked in BLOCKED_LAUNCH_TOKENS:
+        if base == blocked or blocked in joined_lower.split():
+            raise PermissionError(
+                f"Launch blocked by AVOM Desktop Policy: '{blocked}' (anti-cheat or privilege escalation)."
+            )
+    quoted = " ".join(subprocess.list2cmdline([a]) if " " in a else a for a in cmdline)
+    res = subprocess.run(["hyprctl", "dispatch", "exec", quoted], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or res.stdout.strip())
+    print(f"LAUNCHED_VIA_HYPRLAND={quoted}")
+    return 0
+
+
+def cmd_focus(selector: str) -> int:
+    _require_unpaused()
+    clients = _hypr_json("clients")
+    sel_lower = selector.lower()
+    for c in clients:
+        addr = str(c.get("address", "")).lower()
+        cls = str(c.get("class", "")).lower()
+        if addr == sel_lower or sel_lower in cls or f"class:{cls}" == sel_lower:
+            sens = classify_window_sensitivity(c)
+            if sens is not None:
+                raise PermissionError(f"FocusGuard blocked focusing protected window ({sens}).")
+    arg = selector if ":" in selector or selector.startswith("0x") else f"class:{selector}"
+    res = subprocess.run(["hyprctl", "dispatch", "focuswindow", arg], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or res.stdout.strip())
+    print(f"FOCUSED={arg}")
+    return 0
+
+
+def cmd_screenshot(out_path: str) -> int:
+    _require_unpaused()
+    if not shutil.which("grim"):
+        raise RuntimeError("grim is not installed")
+    active = _hypr_json("activewindow")
+    if isinstance(active, dict) and active:
+        sens = classify_window_sensitivity(active)
+        if sens is not None:
+            raise PermissionError(f"FocusGuard blocked screenshot while protected window focused ({sens}).")
+    dst = Path(out_path).expanduser().resolve()
+    ws_root = (Path.home() / "workspace").resolve()
+    tmp_root = Path("/tmp").resolve()
+    if not (dst.is_relative_to(ws_root) or dst.is_relative_to(tmp_root)):
+        raise PermissionError("Screenshot output path must stay inside ~/workspace or /tmp.")
+    if dst.suffix.lower() != ".png":
+        raise ValueError("Screenshot output filename must end with .png.")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["grim", str(dst)], check=True)
+    print(f"SCREENSHOT_SAVED={dst}")
+    return 0
+
+
+def cmd_type(text: str) -> int:
+    _require_unpaused()
+    if not shutil.which("wtype"):
+        raise RuntimeError("wtype is not installed")
+    active = _hypr_json("activewindow")
+    if not isinstance(active, dict) or not active.get("address"):
+        raise PermissionError("FocusGuard blocked typing: no active window focused.")
+    sens = classify_window_sensitivity(active)
+    if sens is not None:
+        raise PermissionError(f"FocusGuard blocked virtual keystroke injection on protected window ({sens}).")
+    subprocess.run(["wtype", "--", text], check=True)
+    print(f"TYPED_CHARS={len(text)}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="AVOM OS Governed Wayland AI Desktop Bridge")
+    sub = parser.add_subparsers(dest="cmd")
+    p_status = sub.add_parser("status")
+    p_status.add_argument("--json", action="store_true")
+    p_win = sub.add_parser("windows")
+    p_win.add_argument("--json", action="store_true")
+    p_launch = sub.add_parser("launch")
+    p_launch.add_argument("app", nargs=argparse.REMAINDER)
+    p_focus = sub.add_parser("focus")
+    p_focus.add_argument("selector")
+    p_shot = sub.add_parser("screenshot")
+    p_shot.add_argument("out_path")
+    p_type = sub.add_parser("type")
+    p_type.add_argument("text")
+
+    args = parser.parse_args()
+    action = args.cmd or "status"
+    try:
+        if action == "status":
+            return cmd_status(getattr(args, "json", False))
+        if action == "windows":
+            return cmd_windows(getattr(args, "json", False))
+        if action == "launch":
+            return cmd_launch(args.app)
+        if action == "focus":
+            return cmd_focus(args.selector)
+        if action == "screenshot":
+            return cmd_screenshot(args.out_path)
+        if action == "type":
+            return cmd_type(args.text)
+    except PermissionError as exc:
+        print(f"[AVOM Desktop Bridge] DENIED: {exc}", file=sys.stderr)
+        return 126
+    except Exception as exc:
+        print(f"[AVOM Desktop Bridge] ERROR: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

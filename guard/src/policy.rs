@@ -93,35 +93,201 @@ fn deny(reason: impl Into<String>) -> PolicyDecision {
     }
 }
 
-fn resolved_binary_basename(cmd: &[String]) -> Option<&str> {
+fn split_shell_command_tokens(script: &str) -> Vec<Vec<String>> {
+    let mut commands = Vec::new();
+    let mut current = Vec::new();
+    let mut cur_tok = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escaped = false;
+
+    let chars: Vec<char> = script.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let ch = chars[i];
+        if escaped {
+            cur_tok.push(ch);
+            escaped = false;
+            i += 1;
+            continue;
+        }
+        if ch == '\\' && !in_single {
+            escaped = true;
+            i += 1;
+            continue;
+        }
+        if ch == '\'' && !in_double {
+            in_single = !in_single;
+            i += 1;
+            continue;
+        }
+        if ch == '"' && !in_single {
+            in_double = !in_double;
+            i += 1;
+            continue;
+        }
+        if !in_single && !in_double {
+            if matches!(ch, ';' | '|' | '&' | '\n' | '(' | ')' | '`') {
+                if !cur_tok.is_empty() {
+                    current.push(std::mem::take(&mut cur_tok));
+                }
+                if !current.is_empty() {
+                    commands.push(std::mem::take(&mut current));
+                }
+                i += 1;
+                continue;
+            }
+            if ch == '$' && i + 1 < chars.len() && chars[i + 1] == '(' {
+                if !cur_tok.is_empty() {
+                    current.push(std::mem::take(&mut cur_tok));
+                }
+                if !current.is_empty() {
+                    commands.push(std::mem::take(&mut current));
+                }
+                i += 2;
+                continue;
+            }
+            if ch.is_whitespace() {
+                if !cur_tok.is_empty() {
+                    current.push(std::mem::take(&mut cur_tok));
+                }
+                i += 1;
+                continue;
+            }
+        }
+        cur_tok.push(ch);
+        i += 1;
+    }
+    if !cur_tok.is_empty() {
+        current.push(cur_tok);
+    }
+    if !current.is_empty() {
+        commands.push(current);
+    }
+    commands
+}
+
+fn resolved_binary_index(cmd: &[String]) -> Option<usize> {
     let mut idx = 0;
     while idx < cmd.len() {
         let base = Path::new(&cmd[idx])
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(&cmd[idx]);
-        if base == "env" {
-            idx += 1;
-            while idx < cmd.len() && (cmd[idx].starts_with('-') || cmd[idx].contains('=')) {
+        match base {
+            "env" => {
                 idx += 1;
+                while idx < cmd.len() {
+                    let a = cmd[idx].as_str();
+                    if a == "--" {
+                        idx += 1;
+                        break;
+                    }
+                    if matches!(a, "-u" | "-C" | "-S" | "--unset" | "--chdir") {
+                        idx += 2;
+                        continue;
+                    }
+                    if a.starts_with('-') || a.contains('=') {
+                        idx += 1;
+                        continue;
+                    }
+                    break;
+                }
             }
-            continue;
+            "nohup" | "setsid" | "time" => {
+                idx += 1;
+                while idx < cmd.len() && cmd[idx].starts_with('-') {
+                    let a = cmd[idx].as_str();
+                    idx += 1;
+                    if a == "--" {
+                        break;
+                    }
+                }
+            }
+            "nice" => {
+                idx += 1;
+                while idx < cmd.len() && cmd[idx].starts_with('-') {
+                    let a = cmd[idx].as_str();
+                    idx += 1;
+                    if a == "--" {
+                        break;
+                    }
+                    if a == "-n" || a == "--adjustment" {
+                        idx += 1;
+                    }
+                }
+            }
+            "timeout" => {
+                idx += 1;
+                while idx < cmd.len() && cmd[idx].starts_with('-') {
+                    let a = cmd[idx].as_str();
+                    idx += 1;
+                    if a == "--" {
+                        break;
+                    }
+                    if matches!(a, "-k" | "-s" | "--kill-after" | "--signal") {
+                        idx += 1;
+                    }
+                }
+                // Skip DURATION token before wrapped command
+                if idx < cmd.len() {
+                    idx += 1;
+                }
+            }
+            "stdbuf" | "ionice" | "chrt" | "taskset" => {
+                let is_chrt_or_taskset = matches!(base, "chrt" | "taskset");
+                idx += 1;
+                while idx < cmd.len() && cmd[idx].starts_with('-') {
+                    let a = cmd[idx].as_str();
+                    idx += 1;
+                    if a == "--" {
+                        break;
+                    }
+                    if matches!(a, "-i" | "-o" | "-e" | "-c" | "-n" | "-p") {
+                        idx += 1;
+                    }
+                }
+                if is_chrt_or_taskset && idx < cmd.len() && idx + 1 < cmd.len() {
+                    let cur = cmd[idx].as_str();
+                    if cur.chars().all(|c| c.is_ascii_alphanumeric() || c == ',' || c == '-') && cur != "--" {
+                        if base == "taskset" || cur.chars().all(|c| c.is_ascii_digit()) {
+                            idx += 1;
+                        }
+                    }
+                }
+            }
+            _ => return Some(idx),
         }
-        return Some(base);
     }
     None
 }
 
-fn is_escalation_binary(cmd: &[String]) -> bool {
-    matches!(
-        resolved_binary_basename(cmd),
-        Some("sudo" | "su" | "pkexec" | "doas")
+fn resolved_binary_basename(cmd: &[String]) -> Option<&str> {
+    let idx = resolved_binary_index(cmd)?;
+    Some(
+        Path::new(&cmd[idx])
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&cmd[idx]),
     )
 }
 
-fn matches_extra_deny(cmd: &[String], extra_deny: &[String]) -> Option<String> {
-    let base = resolved_binary_basename(cmd)?;
-    let lower = base.to_ascii_lowercase();
+fn is_escalation_name(name: &str) -> bool {
+    matches!(name.to_ascii_lowercase().as_str(), "sudo" | "su" | "pkexec" | "doas")
+}
+
+fn is_escalation_binary(cmd: &[String]) -> bool {
+    resolved_binary_basename(cmd)
+        .map(is_escalation_name)
+        .unwrap_or(false)
+}
+
+fn matches_extra_deny_name(name: &str, extra_deny: &[String]) -> bool {
+    let lower = Path::new(name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(name)
+        .to_ascii_lowercase();
     for denied in extra_deny {
         let denied_base = Path::new(denied.trim())
             .file_name()
@@ -129,7 +295,55 @@ fn matches_extra_deny(cmd: &[String], extra_deny: &[String]) -> Option<String> {
             .unwrap_or(denied.trim())
             .to_ascii_lowercase();
         if !denied_base.is_empty() && denied_base == lower {
-            return Some(base.to_string());
+            return true;
+        }
+    }
+    false
+}
+
+fn matches_extra_deny(cmd: &[String], extra_deny: &[String]) -> Option<String> {
+    let base = resolved_binary_basename(cmd)?;
+    if matches_extra_deny_name(base, extra_deny) {
+        Some(base.to_string())
+    } else {
+        None
+    }
+}
+
+fn shell_subcommand_violation(cmd: &[String], extra_deny: &[String]) -> Option<(bool, String)> {
+    let bin_idx = resolved_binary_index(cmd)?;
+    let base = Path::new(&cmd[bin_idx])
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(&cmd[bin_idx])
+        .to_ascii_lowercase();
+    if !matches!(base.as_str(), "sh" | "bash" | "dash" | "zsh" | "ash" | "ksh") {
+        return None;
+    }
+    let mut script_arg: Option<&str> = None;
+    let mut j = bin_idx + 1;
+    while j < cmd.len() {
+        let a = cmd[j].as_str();
+        if a == "--" {
+            break;
+        }
+        if a.starts_with('-') && !a.starts_with("--") && a.contains('c') {
+            if j + 1 < cmd.len() {
+                script_arg = Some(cmd[j + 1].as_str());
+            }
+            break;
+        }
+        j += 1;
+    }
+    let script = script_arg?;
+    for sub in split_shell_command_tokens(script) {
+        if let Some(sub_base) = resolved_binary_basename(&sub) {
+            if is_escalation_name(sub_base) {
+                return Some((true, sub_base.to_string()));
+            }
+            if matches_extra_deny_name(sub_base, extra_deny) {
+                return Some((false, sub_base.to_string()));
+            }
         }
     }
     None
@@ -148,6 +362,17 @@ pub fn evaluate_policy(req: &PolicyRequest) -> PolicyDecision {
     if let Some(matched) = matches_extra_deny(&req.command, &req.extra_deny_commands) {
         return deny(format!(
             "Command '{matched}' is explicitly denied by avom.toml policy."
+        ));
+    }
+
+    if let Some((is_esc, matched)) = shell_subcommand_violation(&req.command, &req.extra_deny_commands) {
+        if is_esc {
+            return deny(format!(
+                "Privilege escalation utility '{matched}' inside shell subcommand is forbidden under AVOM Guard."
+            ));
+        }
+        return deny(format!(
+            "Command '{matched}' inside shell subcommand is explicitly denied by avom.toml policy."
         ));
     }
 
@@ -475,5 +700,40 @@ mod tests {
         });
         assert!(allowed_human_net.allowed);
         assert!(allowed_human_net.network_enabled);
+    }
+
+    #[test]
+    fn test_wrapper_and_shell_subcommand_deny_bypass_blocked() {
+        let extra = vec!["nc".into(), "ssh".into()];
+        for wrapped_nc in [
+            cmd(&["timeout", "10", "nc", "-h"]),
+            cmd(&["nice", "-n", "10", "nc", "127.0.0.1", "80"]),
+            cmd(&["nohup", "nc", "-l", "4444"]),
+            cmd(&["/bin/sh", "-c", "echo hi; timeout 5 nc 127.0.0.1 80"]),
+        ] {
+            let dec = evaluate_policy(&PolicyRequest {
+                level: ActionLevel::L1,
+                requested_allow_net: false,
+                policy_allow_net: true,
+                policy_max_level: ActionLevel::L2,
+                taints: vec![],
+                human_approved: false,
+                command: wrapped_nc.clone(),
+                extra_deny_commands: extra.clone(),
+            });
+            assert!(!dec.allowed, "expected deny for {wrapped_nc:?}");
+        }
+
+        let wrapped_sudo = evaluate_policy(&PolicyRequest {
+            level: ActionLevel::L2,
+            requested_allow_net: false,
+            policy_allow_net: false,
+            policy_max_level: ActionLevel::L2,
+            taints: vec![],
+            human_approved: false,
+            command: cmd(&["bash", "-lc", "echo start && sudo id"]),
+            extra_deny_commands: extra,
+        });
+        assert!(!wrapped_sudo.allowed);
     }
 }

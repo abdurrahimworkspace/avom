@@ -265,6 +265,66 @@ class TestAvomMcpEndToEnd(unittest.TestCase):
         finally:
             sym_client.close()
 
+    def test_two_step_run_taint_secret_output_symlink_write_and_ceiling_deny(self) -> None:
+        Path(self.state, "avom.toml").write_text(
+            '[policy]\ndefault_level = "L0"\nmax_level = "L2"\nallow_net = true\n'
+            '[sandbox]\ntimeout_secs = 20\n',
+            encoding="utf-8",
+        )
+        Path(self.ws, ".env").write_text("API_KEY=demo-123\n", encoding="utf-8")
+        Path(self.ws, "plain_notes.txt").write_text(
+            "AWS_TEMP=AKIA1234567890ABCDEF\n", encoding="utf-8"
+        )
+        sym_write = Path(self.ws, "link_out.txt")
+        if sym_write.exists() or sym_write.is_symlink():
+            sym_write.unlink()
+        os.symlink(str(Path(self.ws, ".env")), str(sym_write))
+
+        # 1. Reading .env via avom_run (2-step bypass attempt) must auto-taint secret & block allow_net
+        c1 = McpClient(self.guard_bin, self.ws, self.state)
+        try:
+            is_err, res = c1.call_tool("avom_run", {"command": ["/bin/cat", ".env"], "level": "L0"})
+            self.assertFalse(is_err, res)
+            self.assertIn("secret", res["session_taints"])
+            is_err, net_res = c1.call_tool(
+                "avom_run", {"command": ["/bin/true"], "level": "L1", "allow_net": True}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(net_res["exit_code"], 126)
+        finally:
+            c1.close()
+
+        # 2. Printing secret pattern (AKIA...) from benignly named file auto-taints session & blocks allow_net
+        c2 = McpClient(self.guard_bin, self.ws, self.state)
+        try:
+            is_err, res = c2.call_tool("avom_read_file", {"path": "plain_notes.txt"})
+            self.assertFalse(is_err, res)
+            self.assertIn("secret", res["session_taints"])
+            is_err, net_res = c2.call_tool(
+                "avom_run", {"command": ["/bin/true"], "level": "L1", "allow_net": True}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(net_res["exit_code"], 126)
+        finally:
+            c2.close()
+
+        # 3. avom_write_file through symlink must fail closed (O_NOFOLLOW) and ceiling override denied
+        c3 = McpClient(self.guard_bin, self.ws, self.state)
+        try:
+            is_err, w_res = c3.call_tool(
+                "avom_write_file", {"path": "link_out.txt", "content": "OVERWRITE\n"}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(Path(self.ws, ".env").read_text(encoding="utf-8"), "API_KEY=demo-123\n")
+
+            is_err, ceil_res = c3.call_tool(
+                "avom_run", {"command": ["/bin/true"], "level": "L0", "timeout_secs": 900}
+            )
+            self.assertTrue(is_err)
+            self.assertEqual(ceil_res["exit_code"], 126)
+        finally:
+            c3.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

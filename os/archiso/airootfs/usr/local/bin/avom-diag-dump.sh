@@ -43,6 +43,14 @@ done
   cat /tmp/avom-desktop-probe.log 2>&1 || echo "NO_DESKTOP_PROBE_LOG"
   echo "--- JOURNAL ERRORS ---"
   journalctl -b --no-pager -p err..emerg 2>&1 | tail -n 30 || true
+  echo "--- AVOM-PERF TELEMETRY ---"
+  /usr/local/bin/avom-perf 2>&1 || true
+  echo "--- AVOM-PENTEST SELF-AUDIT ---"
+  /usr/local/bin/avom-pentest audit-self 2>&1 || true
+  echo "--- NFTABLES RULESET ---"
+  nft list ruleset 2>&1 || true
+  echo "--- SWAPS / ZRAM ---"
+  cat /proc/swaps 2>&1 || true
   echo "--- AVOM-GUARD STATUS ---"
   /usr/local/bin/avom-guard status --config /etc/avom/avom.toml 2>&1 || true
   echo "AVOM_ARCH_DIAG_COMPLETE=1"

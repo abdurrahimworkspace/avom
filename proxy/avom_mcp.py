@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -99,15 +100,25 @@ UNTRUSTED_NAME_TOKENS = (
     "external_readme",
 )
 
+SECRET_OUTPUT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\b(?:ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})\b"),
+    re.compile(r"(?im)^[A-Z0-9_]*(?:SECRET|PASSWORD|API_KEY|TOKEN)[A-Z0-9_]*\s*=\s*\S+"),
+)
+
+PATH_TOKEN_RE = re.compile(r"[A-Za-z0-9_./~-]+")
+
 # Inline script executed strictly INSIDE the avom-guard L2 Landlock sandbox.
-# Writes stdin bytes directly to sys.argv[1] without shell interpolation.
+# Writes stdin bytes directly to sys.argv[1] without shell interpolation and refuses symlinks (O_NOFOLLOW).
 SANDBOX_WRITE_SCRIPT = (
     "import os, sys; "
     "p = sys.argv[1]; "
     "d = os.path.dirname(p); "
     "d and os.makedirs(d, exist_ok=True); "
     "data = sys.stdin.buffer.read(); "
-    "f = open(p, 'wb'); f.write(data); f.close(); "
+    "fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600); "
+    "f = os.fdopen(fd, 'wb'); f.write(data); f.close(); "
     "print(f'WROTE {len(data)} bytes to {p}')"
 )
 
@@ -280,6 +291,26 @@ class AvomMcpServer:
         if _is_secret_path(target_path):
             self.taints.add("secret")
 
+    def _scan_command_args_for_taints(self, cmd: list[str]) -> None:
+        for arg in cmd:
+            candidates = [arg]
+            candidates.extend(PATH_TOKEN_RE.findall(arg))
+            for raw_tok in candidates:
+                tok = raw_tok.strip("'\"")
+                if not tok:
+                    continue
+                self._auto_taint_for_path(self._resolve_target_path(tok))
+
+    def _scan_proc_output_for_secrets(self, proc: subprocess.CompletedProcess[bytes]) -> None:
+        for raw_buf in (proc.stdout, proc.stderr):
+            text = raw_buf.decode("utf-8", errors="ignore")
+            if not text:
+                continue
+            for pat in SECRET_OUTPUT_PATTERNS:
+                if pat.search(text):
+                    self.taints.add("secret")
+                    return
+
     def _resolve_target_path(self, raw_path: str) -> str:
         if os.path.isabs(raw_path):
             return raw_path
@@ -389,8 +420,10 @@ class AvomMcpServer:
             timeout_secs = args.get("timeout_secs")
             if timeout_secs is not None and (not isinstance(timeout_secs, int) or timeout_secs < 1):
                 return self._error_result("Argument 'timeout_secs' must be a positive integer.")
+            self._scan_command_args_for_taints(cmd)
             guard_args = self._build_run_args(level, cmd, allow_net=allow_net, timeout_secs=timeout_secs)
             proc = self._run_guard_cmd(guard_args)
+            self._scan_proc_output_for_secrets(proc)
             return self._format_result(proc, {"level": level})
 
         if name == "avom_read_file":
@@ -401,6 +434,7 @@ class AvomMcpServer:
             self._auto_taint_for_path(target, explicit_untrusted=bool(args.get("untrusted", False)))
             guard_args = self._build_run_args("L0", ["/bin/cat", target])
             proc = self._run_guard_cmd(guard_args)
+            self._scan_proc_output_for_secrets(proc)
             return self._format_result(proc, {"path": target})
 
         if name == "avom_write_file":

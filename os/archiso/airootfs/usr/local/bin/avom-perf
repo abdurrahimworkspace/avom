@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""
+AVOM OS Performance, Memory & Kernel Posture Telemetry (`avom-perf`).
+Reports ZRAM compression, RAM/page-cache breakdown, TCP BBR, I/O schedulers,
+sched_ext (scx-scheds), earlyoom, nftables, and kernel security sysctls.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+def _read_sysctl(key: str) -> str:
+    p = Path("/proc/sys") / Path(key.replace(".", "/"))
+    try:
+        return p.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "unavailable"
+
+
+def _read_meminfo() -> dict[str, int]:
+    out: dict[str, int] = {}
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            k, v = line.split(":", 1)
+            out[k.strip()] = int(v.strip().split()[0])
+    except Exception:
+        pass
+    return out
+
+
+def _read_zram() -> dict[str, str]:
+    swaps = ""
+    try:
+        swaps = Path("/proc/swaps").read_text(encoding="utf-8")
+    except OSError:
+        pass
+    zram_active = "zram0" in swaps
+    comp = "unknown"
+    disksize = "0"
+    for p, attr in (
+        ("/sys/block/zram0/comp_algorithm", "comp"),
+        ("/sys/block/zram0/disksize", "size"),
+    ):
+        try:
+            val = Path(p).read_text(encoding="utf-8").strip()
+            if attr == "comp":
+                comp = val
+            else:
+                disksize = f"{int(val) // (1024 * 1024)} MiB"
+        except OSError:
+            pass
+    return {"active": str(zram_active).lower(), "comp": comp, "disksize": disksize}
+
+
+def _io_schedulers() -> dict[str, str]:
+    res: dict[str, str] = {}
+    for sp in sorted(glob.glob("/sys/block/*/queue/scheduler")):
+        dev = Path(sp).parts[3]
+        if dev.startswith("loop"):
+            continue
+        try:
+            res[dev] = Path(sp).read_text(encoding="utf-8").strip()
+        except OSError:
+            pass
+    return res
+
+
+def _svc_active(name: str) -> str:
+    r = subprocess.run(["systemctl", "is-active", name], capture_output=True, text=True)
+    return r.stdout.strip() or "inactive"
+
+
+def _scx_schedulers() -> list[str]:
+    return [b for b in ("scx_bpfland", "scx_lavd", "scx_rusty", "scx_flash") if shutil.which(b)]
+
+
+def collect_report() -> dict:
+    mem = _read_meminfo()
+    total_mb = mem.get("MemTotal", 0) // 1024
+    avail_mb = mem.get("MemAvailable", 0) // 1024
+    cached_mb = (mem.get("Cached", 0) + mem.get("Buffers", 0)) // 1024
+    return {
+        "memory": {
+            "total_mib": total_mb,
+            "available_mib": avail_mb,
+            "page_cache_buffers_mib": cached_mb,
+            "vm_swappiness": _read_sysctl("vm.swappiness"),
+            "vm_vfs_cache_pressure": _read_sysctl("vm.vfs_cache_pressure"),
+            "vm_max_map_count": _read_sysctl("vm.max_map_count"),
+            "zram": _read_zram(),
+            "earlyoom": _svc_active("earlyoom.service"),
+        },
+        "network_io": {
+            "tcp_congestion_control": _read_sysctl("net.ipv4.tcp_congestion_control"),
+            "default_qdisc": _read_sysctl("net.core.default_qdisc"),
+            "nftables": _svc_active("nftables.service"),
+            "io_schedulers": _io_schedulers(),
+            "scx_schedulers_installed": _scx_schedulers(),
+            "sched_ext_state": Path("/sys/kernel/sched_ext/state").read_text(encoding="utf-8").strip()
+            if Path("/sys/kernel/sched_ext/state").exists()
+            else "inactive",
+        },
+        "kernel_hardening": {
+            "ptrace_scope": _read_sysctl("kernel.yama.ptrace_scope"),
+            "kptr_restrict": _read_sysctl("kernel.kptr_restrict"),
+            "dmesg_restrict": _read_sysctl("kernel.dmesg_restrict"),
+            "unprivileged_bpf_disabled": _read_sysctl("kernel.unprivileged_bpf_disabled"),
+            "randomize_va_space": _read_sysctl("kernel.randomize_va_space"),
+            "suid_dumpable": _read_sysctl("fs.suid_dumpable"),
+        },
+    }
+
+
+def main() -> int:
+    data = collect_report()
+    if "--json" in sys.argv:
+        print(json.dumps(data, indent=2))
+        return 0
+    m = data["memory"]
+    n = data["network_io"]
+    k = data["kernel_hardening"]
+    print("[AVOM Performance & Memory Telemetry]")
+    print(f"  RAM          : {m['available_mib']} MiB free / {m['total_mib']} MiB total (cache/buf: {m['page_cache_buffers_mib']} MiB)")
+    print(f"  ZRAM         : active={m['zram']['active']} size={m['zram']['disksize']} ({m['zram']['comp']})")
+    print(f"  VM Tuning    : swappiness={m['vm_swappiness']} vfs_cache_pressure={m['vm_vfs_cache_pressure']} max_map_count={m['vm_max_map_count']}")
+    print(f"  Daemons      : earlyoom={m['earlyoom']} nftables={n['nftables']}")
+    print(f"  Network      : congestion={n['tcp_congestion_control']} qdisc={n['default_qdisc']}")
+    print(f"  CPU sched_ext: state={n['sched_ext_state']} available={','.join(n['scx_schedulers_installed']) or 'none'}")
+    print(f"  I/O Sched    : {n['io_schedulers']}")
+    print(
+        "  Hardening    : ptrace_scope={ptrace_scope} kptr={kptr_restrict} dmesg={dmesg_restrict} bpf_disabled={unprivileged_bpf_disabled} aslr={randomize_va_space}".format(
+            **k
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

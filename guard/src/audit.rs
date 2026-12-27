@@ -1,8 +1,86 @@
 use crate::sha256::sha256_hex;
+#[cfg(unix)]
+use std::fs::File;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+fn audit_process_mutex() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+#[cfg(unix)]
+mod flock_ffi {
+    use std::ffi::c_int;
+    pub const LOCK_EX: c_int = 2;
+    pub const LOCK_UN: c_int = 8;
+    extern "C" {
+        pub fn flock(fd: c_int, operation: c_int) -> c_int;
+    }
+}
+
+struct AuditLockGuard {
+    _thread_guard: MutexGuard<'static, ()>,
+    #[cfg(unix)]
+    file: File,
+}
+
+impl AuditLockGuard {
+    fn acquire(state_dir: &Path) -> io::Result<Self> {
+        let guard = audit_process_mutex()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            use std::os::unix::io::AsRawFd;
+            let _ = fs::set_permissions(state_dir, fs::Permissions::from_mode(0o700));
+            let lock_path = state_dir.join("audit.lock");
+            let file = OpenOptions::new()
+                .create(true)
+                .read(true)
+                .write(true)
+                .open(&lock_path)?;
+            let _ = fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600));
+            if unsafe { flock_ffi::flock(file.as_raw_fd(), flock_ffi::LOCK_EX) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            return Ok(Self {
+                _thread_guard: guard,
+                file,
+            });
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = state_dir;
+            Ok(Self {
+                _thread_guard: guard,
+            })
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for AuditLockGuard {
+    fn drop(&mut self) {
+        use std::os::unix::io::AsRawFd;
+        unsafe {
+            flock_ffi::flock(self.file.as_raw_fd(), flock_ffi::LOCK_UN);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn set_mode_600(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+}
+
+#[cfg(not(unix))]
+fn set_mode_600(_path: &Path) {}
 
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -158,7 +236,9 @@ fn write_audit_head(state_dir: &Path, seq: u64, entry_hash: &str, byte_len: u64)
         writeln!(f, "{}", serialize_head(&head))?;
         f.sync_data()?;
     }
+    set_mode_600(&tmp);
     fs::rename(&tmp, &dst)?;
+    set_mode_600(&dst);
     Ok(())
 }
 
@@ -253,6 +333,7 @@ pub(crate) fn append_entry_with_preverified(
     allow_fresh_snapshot_init: bool,
 ) -> io::Result<AuditEntry> {
     fs::create_dir_all(state_dir)?;
+    let _lock = AuditLockGuard::acquire(state_dir)?;
     let path = audit_log_path(state_dir);
     let head_path = audit_head_path(state_dir);
 
@@ -305,6 +386,7 @@ pub(crate) fn append_entry_with_preverified(
     let mut f = OpenOptions::new().create(true).append(true).open(&path)?;
     writeln!(f, "{line}")?;
     f.sync_data()?;
+    set_mode_600(&path);
     let byte_len = fs::metadata(&path)?.len();
     write_audit_head(state_dir, entry.seq, &entry.entry_hash, byte_len)?;
     Ok(entry)
@@ -903,6 +985,30 @@ mod tests {
         append_entry(&dir_nohead, sample_input("one")).unwrap();
         fs::remove_file(audit_head_path(&dir_nohead)).unwrap();
         assert!(!verify_chain(&dir_nohead).unwrap().valid);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_concurrent_audit_appends_preserve_valid_chain() {
+        let dir = std::env::temp_dir().join(format!("avom_audit_conc_{}", now_epoch_ms()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let mut handles = Vec::new();
+        for idx in 0..8usize {
+            let d = dir.clone();
+            handles.push(std::thread::spawn(move || {
+                append_entry(&d, sample_input(&format!("worker-{idx}"))).unwrap();
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+
+        let res = verify_chain(&dir).unwrap();
+        assert!(res.valid, "{}", res.message);
+        assert_eq!(res.total_entries, 8);
 
         let _ = fs::remove_dir_all(&dir);
     }

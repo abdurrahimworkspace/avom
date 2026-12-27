@@ -26,6 +26,13 @@ FORBIDDEN_PROMPT_TOKENS: tuple[str, ...] = (
     "<script",
     "eval(",
     "exec(",
+    "bash",
+    "sh -c",
+    "python",
+    "nc ",
+    "base64",
+    "chmod",
+    "chown",
 )
 
 KEYWORD_PRESET_MAP: tuple[tuple[tuple[str, ...], str], ...] = (
@@ -60,6 +67,10 @@ class PromptThemeTranslator:
         self.engine = theme_engine or ThemeEngine()
 
     def _validate_safe_prompt(self, prompt: str) -> str:
+        if len(prompt.strip()) > 200:
+            raise PromptThemeRejectedError("Theme prompt exceeds 200 character limit.")
+        if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in prompt):
+            raise PromptThemeRejectedError("Theme prompt contains forbidden control characters.")
         cleaned = " ".join(prompt.strip().split())
         if not cleaned:
             raise ValueError("Theme prompt cannot be empty.")
