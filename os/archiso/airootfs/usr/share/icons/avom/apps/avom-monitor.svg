@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="mon-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="mon-glow" cx="50%" cy="52%" r="52%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="mon-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="mon-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="mon-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#mon-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#mon-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#mon-sheen)" clip-path="url(#mon-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#mon-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="mon-wave" x1="96" y1="256" x2="416" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="55%" stop-color="#2DD4BF" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <rect x="84" y="108" width="344" height="296" rx="44" fill="#0B131E" fill-opacity="0.88" stroke="#34D399" stroke-opacity="0.45" stroke-width="5" />
+  <line x1="112" y1="186" x2="400" y2="186" stroke="#34D399" stroke-opacity="0.14" stroke-width="4" />
+  <line x1="112" y1="256" x2="400" y2="256" stroke="#34D399" stroke-opacity="0.18" stroke-width="4" />
+  <line x1="112" y1="326" x2="400" y2="326" stroke="#34D399" stroke-opacity="0.14" stroke-width="4" />
+  <path d="M108 274 H168 L206 168 L254 342 L302 222 L338 274 H392" stroke="url(#mon-wave)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="392" cy="274" r="18" fill="#F5F5F3" stroke="#38BDF8" stroke-width="7" />
+</svg>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Google Antigravity
+Comment=AI-first agentic desktop app pre-wired to AVOM Guard MCP
+Exec=/usr/local/bin/avom-antigravity.sh %U
+Icon=/usr/share/icons/avom/apps/avom-antigravity.svg
+StartupWMClass=antigravity-app
+Terminal=false
+Categories=Development;Utility;System;
+MimeType=x-scheme-handler/antigravity;

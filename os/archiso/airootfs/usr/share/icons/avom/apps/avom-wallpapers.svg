@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="wal-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="wal-glow" cx="50%" cy="42%" r="52%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="wal-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="wal-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="wal-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#wal-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#wal-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#wal-sheen)" clip-path="url(#wal-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#wal-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="wal-sky" x1="256" y1="100" x2="256" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2E1065" />
+      <stop offset="58%" stop-color="#1E1B4B" />
+      <stop offset="100%" stop-color="#0A0B14" />
+    </linearGradient>
+    <linearGradient id="wal-m1" x1="88" y1="220" x2="360" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#312E81" />
+    </linearGradient>
+    <linearGradient id="wal-m2" x1="210" y1="240" x2="424" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" />
+      <stop offset="100%" stop-color="#4C1D95" />
+    </linearGradient>
+    <clipPath id="wal-frame">
+      <rect x="86" y="102" width="340" height="308" rx="48" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#wal-frame)">
+    <rect x="86" y="102" width="340" height="308" fill="url(#wal-sky)" />
+    <circle cx="328" cy="184" r="44" fill="#D4AF6A" />
+    <circle cx="328" cy="184" r="56" stroke="#A78BFA" stroke-opacity="0.55" stroke-width="5" />
+    <path d="M72 414 L208 214 L344 414 Z" fill="url(#wal-m1)" />
+    <path d="M214 414 L322 256 L438 414 Z" fill="url(#wal-m2)" />
+  </g>
+  <rect x="86" y="102" width="340" height="308" rx="48" stroke="#C4B5FD" stroke-opacity="0.55" stroke-width="5" />
+</svg>

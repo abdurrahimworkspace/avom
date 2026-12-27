@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AVOM Keyboard Shortcuts
+Comment=Interactive cheatsheet for AVOM Hyprland window, app, and AI shortcuts
+Exec=/usr/local/bin/avom-shortcuts.sh
+Icon=/usr/share/icons/avom/apps/avom-shortcuts.svg
+Terminal=false
+Categories=Settings;Utility;

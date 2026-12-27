@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=Browse local files and archives
+Exec=thunar %U
+Icon=/usr/share/icons/avom/apps/avom-files.svg
+StartupWMClass=thunar
+Terminal=false
+Categories=System;Core;GTK;FileTools;FileManager;

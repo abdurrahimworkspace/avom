@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AVOM Control Center
+Comment=System overview, live themes, wallpapers, shortcuts, AVOM Guard status, and app hub
+Exec=/usr/local/bin/avom-control-center
+Icon=/usr/share/icons/avom/apps/avom-control-center.svg
+StartupWMClass=org.avom.ControlCenter
+Terminal=false
+Categories=Settings;System;

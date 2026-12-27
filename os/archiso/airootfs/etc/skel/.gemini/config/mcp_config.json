@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "avom-guard": {
+      "command": "/usr/local/bin/avom-mcp",
+      "args": [
+        "--workspace",
+        "/home/avom/workspace",
+        "--state-dir",
+        "/home/avom/.local/state/avom-guard",
+        "--config",
+        "/etc/avom/avom.toml"
+      ]
+    }
+  }
+}

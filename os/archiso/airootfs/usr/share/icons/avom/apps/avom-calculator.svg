@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="clc-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="clc-glow" cx="50%" cy="54%" r="52%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="clc-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#7DD3FC" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="clc-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="clc-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#clc-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#clc-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#clc-sheen)" clip-path="url(#clc-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#clc-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="clc-eq" x1="270" y1="270" x2="404" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+  </defs>
+  <rect x="102" y="102" width="136" height="136" rx="34" fill="#1C2136" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="4" />
+  <rect x="274" y="102" width="136" height="136" rx="34" fill="#1C2136" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="4" />
+  <rect x="102" y="274" width="136" height="136" rx="34" fill="#1C2136" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="4" />
+  <rect x="274" y="274" width="136" height="136" rx="34" fill="url(#clc-eq)" stroke="#EDE9FE" stroke-opacity="0.55" stroke-width="4" />
+  <path d="M170 138 V202 M138 170 H202" stroke="#F5F5F3" stroke-width="20" stroke-linecap="round" />
+  <path d="M310 170 H374" stroke="#7DD3FC" stroke-width="20" stroke-linecap="round" />
+  <path d="M144 316 L196 368 M196 316 L144 368" stroke="#F5F5F3" stroke-width="20" stroke-linecap="round" />
+  <path d="M310 326 H374 M310 362 H374" stroke="#090A0C" stroke-width="20" stroke-linecap="round" />
+</svg>

@@ -2,7 +2,8 @@
 Type=Application
 Name=AVOM System Monitor
 Comment=Real-time CPU, memory, network, and process telemetry (btop)
-Exec=/usr/local/bin/avom-kitty.sh --title "AVOM System Monitor" -e btop
-Icon=utilities-system-monitor
+Exec=/usr/local/bin/avom-kitty.sh --class avom-monitor --title "AVOM System Monitor" -e btop
+Icon=/usr/share/icons/avom/apps/avom-monitor.svg
+StartupWMClass=avom-monitor
 Terminal=false
 Categories=System;Monitor;

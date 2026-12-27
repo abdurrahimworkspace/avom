@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=Scientific and programmer calculator
+Exec=galculator
+Icon=/usr/share/icons/avom/apps/avom-calculator.svg
+StartupWMClass=galculator
+Terminal=false
+Categories=Utility;

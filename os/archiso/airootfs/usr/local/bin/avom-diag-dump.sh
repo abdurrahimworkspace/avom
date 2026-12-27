@@ -4,8 +4,8 @@ set -u
 OUT_SERIAL="/dev/ttyS0"
 OUT_FILE="/tmp/avom-diag-serial.log"
 
-# Wait for autologin + Hyprland + desktop probe (up to 75s)
-for _ in $(seq 1 75); do
+# Wait for autologin + Hyprland + desktop probe (up to 120s)
+for _ in $(seq 1 120); do
   if grep -q "AVOM_HYPRLAND_DESKTOP_OK=" /tmp/avom-desktop-probe.log 2>/dev/null; then
     sleep 1
     break

@@ -2,19 +2,21 @@
 
 window {
     background: @panel;
-    border-radius: 16px;
+    border-radius: 18px;
     border-style: solid;
     border-width: 1px;
-    border-color: @accent;
+    border-color: @border;
 }
 
 #box {
-    padding: 6px 10px;
+    padding: 5px 10px;
 }
 
 #active {
     border-bottom: solid 2px;
     border-color: @accent;
+    background-color: @accent_soft;
+    border-radius: 12px;
 }
 
 button, image {
@@ -25,16 +27,17 @@ button, image {
 }
 
 button {
-    padding: 4px 6px;
-    margin-left: 4px;
-    margin-right: 4px;
+    padding: 5px 7px;
+    margin-left: 3px;
+    margin-right: 3px;
     color: @text;
-    border-radius: 10px;
+    border-radius: 12px;
+    transition: all 140ms ease;
 }
 
 button:hover {
     background-color: @accent_soft;
-    border-radius: 10px;
+    border-radius: 12px;
 }
 
 button:focus {

@@ -1,7 +1,8 @@
-avom-browser
+antigravity-app
+chromium
 thunar
-avom-terminal
-avom-control-center
+kitty
+org.avom.ControlCenter
 avom-monitor
 org.xfce.mousepad
 galculator

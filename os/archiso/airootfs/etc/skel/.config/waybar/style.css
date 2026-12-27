@@ -16,18 +16,22 @@ window#waybar {
 #custom-avom,
 #workspaces,
 #window,
+#custom-win-float,
+#custom-win-max,
+#custom-win-close,
 #clock,
 #custom-guard,
 #cpu,
 #memory,
 #pulseaudio,
+#custom-shortcuts,
 #custom-notif,
 #custom-power {
     background: @panel;
     border: 1px solid @border;
     border-radius: 14px;
-    padding: 0 12px;
-    margin: 2px 3px;
+    padding: 0 11px;
+    margin: 2px 2px;
     color: @text;
 }
 
@@ -36,7 +40,7 @@ window#waybar {
     border-color: @accent;
     color: @accent;
     font-weight: 700;
-    padding: 0 14px;
+    padding: 0 13px;
 }
 
 #workspaces {
@@ -62,11 +66,48 @@ window#waybar {
     color: @muted;
 }
 
+#custom-win-float {
+    border-radius: 14px 0 0 14px;
+    border-right: none;
+    padding: 0 9px 0 11px;
+    margin: 2px 0 2px 2px;
+    color: @muted;
+}
+
+#custom-win-max {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    padding: 0 9px;
+    margin: 2px 0;
+    color: @muted;
+}
+
+#custom-win-close {
+    border-radius: 0 14px 14px 0;
+    border-left: none;
+    padding: 0 12px 0 9px;
+    margin: 2px 2px 2px 0;
+    color: #FB7185;
+    font-weight: 700;
+}
+
+#custom-win-float:hover,
+#custom-win-max:hover {
+    background: @accent_soft;
+    color: @accent;
+}
+
+#custom-win-close:hover {
+    background: #F43F5E;
+    color: #FFFFFF;
+}
+
 #clock {
     font-weight: 700;
     color: @text;
     border-color: @border;
-    padding: 0 16px;
+    padding: 0 14px;
 }
 
 #custom-guard {
@@ -76,13 +117,24 @@ window#waybar {
     font-weight: 700;
 }
 
+#custom-shortcuts {
+    color: @muted;
+    font-weight: 700;
+    padding: 0 11px;
+}
+
+#custom-shortcuts:hover {
+    color: @accent;
+    border-color: @accent;
+}
+
 #custom-notif {
     color: @accent;
-    padding: 0 12px;
+    padding: 0 11px;
 }
 
 #custom-power {
     color: @accent;
     font-weight: 700;
-    padding: 0 12px;
+    padding: 0 11px;
 }

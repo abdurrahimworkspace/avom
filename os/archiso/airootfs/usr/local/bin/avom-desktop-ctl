@@ -154,7 +154,8 @@ def cmd_launch(cmdline: list[str]) -> int:
                 f"Launch blocked by AVOM Desktop Policy: '{blocked}' (anti-cheat or privilege escalation)."
             )
     quoted = " ".join(subprocess.list2cmdline([a]) if " " in a else a for a in cmdline)
-    res = subprocess.run(["hyprctl", "dispatch", "exec", quoted], capture_output=True, text=True)
+    lua_arg = quoted.replace("\\", "\\\\").replace('"', '\\"')
+    res = subprocess.run(["hyprctl", "dispatch", f'hl.dsp.exec_cmd("{lua_arg}")'], capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or res.stdout.strip())
     print(f"LAUNCHED_VIA_HYPRLAND={quoted}")
@@ -173,7 +174,8 @@ def cmd_focus(selector: str) -> int:
             if sens is not None:
                 raise PermissionError(f"FocusGuard blocked focusing protected window ({sens}).")
     arg = selector if ":" in selector or selector.startswith("0x") else f"class:{selector}"
-    res = subprocess.run(["hyprctl", "dispatch", "focuswindow", arg], capture_output=True, text=True)
+    lua_arg = arg.replace("\\", "\\\\").replace('"', '\\"')
+    res = subprocess.run(["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "{lua_arg}" }})'], capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or res.stdout.strip())
     print(f"FOCUSED={arg}")

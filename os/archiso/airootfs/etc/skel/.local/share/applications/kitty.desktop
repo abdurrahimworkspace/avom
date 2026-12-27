@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AVOM Terminal
+Comment=Obsidian + Astral Violet GPU/VM-aware terminal
+Exec=/usr/local/bin/avom-kitty.sh
+Icon=/usr/share/icons/avom/apps/avom-terminal.svg
+StartupWMClass=kitty
+Terminal=false
+Categories=System;TerminalEmulator;

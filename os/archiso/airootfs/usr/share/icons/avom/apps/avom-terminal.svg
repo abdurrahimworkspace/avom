@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="trm-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="trm-glow" cx="50%" cy="52%" r="52%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="trm-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#34D399" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="trm-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="trm-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#trm-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#trm-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#trm-sheen)" clip-path="url(#trm-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#trm-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="trm-card" x1="88" y1="108" x2="424" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#191D32" />
+      <stop offset="100%" stop-color="#090B14" />
+    </linearGradient>
+    <linearGradient id="trm-prompt" x1="136" y1="210" x2="226" y2="338" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE" />
+      <stop offset="100%" stop-color="#A78BFA" />
+    </linearGradient>
+    <linearGradient id="trm-bar" x1="234" y1="318" x2="366" y2="318" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#7DD3FC" />
+    </linearGradient>
+  </defs>
+  <rect x="84" y="108" width="344" height="296" rx="44" fill="url(#trm-card)" stroke="#A78BFA" stroke-opacity="0.48" stroke-width="5" />
+  <line x1="88" y1="176" x2="424" y2="176" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="4" />
+  <circle cx="132" cy="142" r="11" fill="#FB7185" />
+  <circle cx="168" cy="142" r="11" fill="#FBBF24" />
+  <circle cx="204" cy="142" r="11" fill="#34D399" />
+  <path d="M142 222 L212 276 L142 330" stroke="url(#trm-prompt)" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="234" y="310" width="128" height="26" rx="13" fill="url(#trm-bar)" />
+</svg>

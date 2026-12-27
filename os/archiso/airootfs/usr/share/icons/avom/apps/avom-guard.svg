@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="grd-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="grd-glow" cx="50%" cy="48%" r="52%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="grd-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#A78BFA" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="grd-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="grd-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#grd-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#grd-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#grd-sheen)" clip-path="url(#grd-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#grd-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="grd-shd" x1="128" y1="92" x2="384" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#0B131E" />
+    </linearGradient>
+    <linearGradient id="grd-edge" x1="128" y1="92" x2="384" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+  </defs>
+  <path d="M256 90 L386 140 V248 C386 332 328 386 256 420 C184 386 126 332 126 248 V140 Z" fill="url(#grd-shd)" stroke="url(#grd-edge)" stroke-width="18" stroke-linejoin="round" />
+  <rect x="208" y="232" width="96" height="84" rx="22" fill="#F5F5F3" />
+  <path d="M226 232 V204 C226 184 239 172 256 172 C273 172 286 184 286 204 V232" stroke="#34D399" stroke-width="20" stroke-linecap="round" />
+  <circle cx="256" cy="274" r="14" fill="#0B131E" />
+</svg>

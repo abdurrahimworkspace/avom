@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Audio Mixer
+Comment=PipeWire and PulseAudio volume mixer
+Exec=pavucontrol
+Icon=/usr/share/icons/avom/apps/avom-audio.svg
+StartupWMClass=org.pulseaudio.pavucontrol
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;GTK;Settings;

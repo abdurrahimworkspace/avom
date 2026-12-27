@@ -179,6 +179,7 @@ class AvomControlCenter(Adw.Application):
         stack.add_titled(self._build_themes_page(), "themes", "Themes & Style")
         stack.add_titled(self._build_wallpapers_page(), "wallpapers", "Wallpapers")
         stack.add_titled(self._build_guard_page(), "guard", "AVOM Guard")
+        stack.add_titled(self._build_shortcuts_page(), "shortcuts", "Shortcuts")
         stack.add_titled(self._build_apps_page(), "apps", "System & Apps")
 
         main_split.append(sidebar)
@@ -383,10 +384,12 @@ class AvomControlCenter(Adw.Application):
         actions.set_row_spacing(8)
         actions.set_column_spacing(8)
         for label, cmd in (
+            ("Google Antigravity", ["/usr/local/bin/avom-antigravity.sh"]),
             ("Chromium", ["/usr/local/bin/avom-browser.sh"]),
             ("Files (Thunar)", ["thunar"]),
             ("Terminal", ["/usr/local/bin/avom-kitty.sh"]),
-            ("System Monitor", ["/usr/local/bin/avom-kitty.sh", "--title", "AVOM System Monitor", "-e", "btop"]),
+            ("System Monitor", ["/usr/local/bin/avom-kitty.sh", "--class", "avom-monitor", "--title", "AVOM System Monitor", "-e", "btop"]),
+            ("Shortcuts", ["/usr/local/bin/avom-shortcuts.sh"]),
         ):
             btn = Gtk.Button(label=label)
             btn.add_css_class("avom-btn")
@@ -614,6 +617,59 @@ class AvomControlCenter(Adw.Application):
         GLib.idle_add(lambda: (self._refresh_guard(), False)[1])
         return self._scrolled(box)
 
+    def _build_shortcuts_page(self) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+
+        top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title = Gtk.Label(label="AVOM Keyboard Shortcuts & Window Controls", xalign=0.0)
+        title.add_css_class("avom-heading")
+        title.set_wrap(True)
+        title.set_width_chars(1)
+        title.set_hexpand(True)
+        pop_btn = Gtk.Button(label="Open Cheatsheet Popup")
+        pop_btn.add_css_class("avom-accent-btn")
+        pop_btn.connect("clicked", lambda _b: self._launch_bg(["/usr/local/bin/avom-shortcuts.sh"], "Shortcuts Cheatsheet"))
+        top_row.append(title)
+        top_row.append(pop_btn)
+        box.append(top_row)
+
+        entries = [
+            ("Close Active Window", "SUPER + Q  ·  ALT + F4  ·  Top-Bar [✕]"),
+            ("Force Kill Hung App", "SUPER + SHIFT + Q  ·  CTRL + ALT + K  ·  Right-Click [✕]"),
+            ("Google Antigravity App", "SUPER + A  ·  CTRL + ALT + A  (or 'agy' CLI in Terminal)"),
+            ("Open Terminal (Kitty)", "SUPER + Return  ·  CTRL + ALT + T"),
+            ("App Launcher (Rofi)", "SUPER + D  ·  ALT + Space"),
+            ("Toggle Fullscreen / Maximize", "SUPER + F (Full)  ·  SUPER + SHIFT + F (Maximize)"),
+            ("Toggle Floating / Center", "SUPER + V or SUPER + Space  ·  SUPER + SHIFT + C"),
+            ("Move / Resize with Mouse", "SUPER + Left-Drag (Move)  ·  SUPER + Right-Drag (Resize)"),
+            ("Focus / Swap / Resize Window", "SUPER+Arrows · SUPER+SHIFT+Arrows · SUPER+CTRL+Arrows"),
+            ("Cycle Window / Tab Group", "ALT + Tab  ·  SUPER + G (Group)  ·  SUPER + Tab"),
+            ("Switch / Move Workspace", "SUPER + 1..9  ·  SUPER + SHIFT + 1..9"),
+            ("Apps & Settings", "SUPER + B Browser  ·  SUPER + E Files  ·  SUPER + S Settings"),
+            ("Shortcuts & Screenshots", "SUPER + / or CTRL+ALT+H  ·  Print / SUPER+SHIFT+S"),
+            ("AI Kill-Switch & Power", "SUPER + ESCAPE (AI Pause)  ·  SUPER + L Lock  ·  SUPER + X"),
+        ]
+        for action_lbl, keys_lbl in entries:
+            card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            card.add_css_class("avom-card")
+            al = Gtk.Label(label=action_lbl, xalign=0.0)
+            al.set_hexpand(True)
+            al.set_wrap(True)
+            al.set_width_chars(1)
+            kl = Gtk.Label(label=keys_lbl, xalign=1.0)
+            kl.add_css_class("avom-muted")
+            kl.set_wrap(True)
+            kl.set_width_chars(1)
+            card.append(al)
+            card.append(kl)
+            box.append(card)
+
+        return self._scrolled(box)
+
     def _build_apps_page(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.set_margin_top(12)
@@ -628,10 +684,11 @@ class AvomControlCenter(Adw.Application):
         box.append(title)
 
         apps = [
+            ("Google Antigravity", "AI-first agentic desktop app pre-wired to AVOM Guard MCP", ["/usr/local/bin/avom-antigravity.sh"]),
             ("Chromium Web Browser", "Wayland web browser (auto-configured for VM & bare-metal)", ["/usr/local/bin/avom-browser.sh"]),
             ("Thunar File Manager", "Lightweight desktop file manager with archive support", ["thunar"]),
             ("AVOM Guard Terminal (Kitty)", "Hardware/Wayland terminal inside AVOM environment", ["/usr/local/bin/avom-kitty.sh"]),
-            ("System Monitor (Btop)", "Real-time CPU, memory, disk, and process monitor", ["/usr/local/bin/avom-kitty.sh", "--title", "AVOM System Monitor", "-e", "btop"]),
+            ("System Monitor (Btop)", "Real-time CPU, memory, disk, and process monitor", ["/usr/local/bin/avom-kitty.sh", "--class", "avom-monitor", "--title", "AVOM System Monitor", "-e", "btop"]),
             ("Text Editor (Mousepad)", "Fast desktop code and notes editor", ["mousepad"]),
             ("Calculator (Galculator)", "Scientific & programmer desktop calculator", ["galculator"]),
             ("Volume & Audio (Pavucontrol)", "PipeWire / PulseAudio device mixer", ["pavucontrol"]),

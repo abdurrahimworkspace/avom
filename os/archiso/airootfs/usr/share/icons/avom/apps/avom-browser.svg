@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="brw-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="brw-glow" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.30" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="brw-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#8B5CF6" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="brw-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="brw-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#brw-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#brw-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#brw-sheen)" clip-path="url(#brw-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#brw-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="brw-ring" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" />
+      <stop offset="50%" stop-color="#818CF8" />
+      <stop offset="100%" stop-color="#A78BFA" />
+    </linearGradient>
+    <linearGradient id="brw-north" x1="256" y1="158" x2="338" y2="278" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+    <linearGradient id="brw-south" x1="174" y1="236" x2="256" y2="354" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" />
+      <stop offset="100%" stop-color="#4C1D95" />
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="136" fill="#0D1324" fill-opacity="0.72" stroke="url(#brw-ring)" stroke-width="26" />
+  <circle cx="256" cy="256" r="96" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="4" />
+  <path d="M336 176 L278 278 L234 234 Z" fill="url(#brw-north)" />
+  <path d="M176 336 L234 234 L278 278 Z" fill="url(#brw-south)" />
+  <circle cx="256" cy="256" r="20" fill="#0B0E18" stroke="#F5F5F3" stroke-width="9" />
+</svg>

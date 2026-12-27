@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="lnch-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="lnch-glow" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="lnch-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#6D28D9" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#6D28D9" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="lnch-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="lnch-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#lnch-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#lnch-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#lnch-sheen)" clip-path="url(#lnch-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#lnch-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="lnch-chev" x1="256" y1="92" x2="256" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+    <linearGradient id="lnch-core" x1="176" y1="256" x2="336" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE" />
+      <stop offset="50%" stop-color="#A78BFA" />
+      <stop offset="100%" stop-color="#7DD3FC" />
+    </linearGradient>
+  </defs>
+  <path d="M116 232 L256 92 L396 232 H346 L256 142 L166 232 Z" fill="url(#lnch-chev)" />
+  <path d="M116 280 H166 L256 370 L346 280 H396 L256 420 Z" fill="url(#lnch-chev)" />
+  <line x1="168" y1="256" x2="344" y2="256" stroke="url(#lnch-core)" stroke-width="11" stroke-linecap="round" />
+  <g transform="translate(256 256)" fill="#A78BFA">
+    <path d="M0 -42 L9 -15 L0 0 L-9 -15 Z" />
+    <path d="M0 -42 L9 -15 L0 0 L-9 -15 Z" transform="rotate(60)" />
+    <path d="M0 -42 L9 -15 L0 0 L-9 -15 Z" transform="rotate(120)" />
+    <path d="M0 -42 L9 -15 L0 0 L-9 -15 Z" transform="rotate(180)" />
+    <path d="M0 -42 L9 -15 L0 0 L-9 -15 Z" transform="rotate(240)" />
+    <path d="M0 -42 L9 -15 L0 0 L-9 -15 Z" transform="rotate(300)" />
+    <circle cx="0" cy="0" r="11" fill="#F5F5F3" />
+  </g>
+</svg>

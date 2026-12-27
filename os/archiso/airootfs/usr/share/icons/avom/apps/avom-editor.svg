@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="edt-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="edt-glow" cx="50%" cy="48%" r="52%">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="edt-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#D4AF6A" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#D4AF6A" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="edt-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="edt-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#edt-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#edt-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#edt-sheen)" clip-path="url(#edt-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#edt-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="edt-doc" x1="112" y1="92" x2="348" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#222842" />
+      <stop offset="100%" stop-color="#121628" />
+    </linearGradient>
+    <linearGradient id="edt-pen" x1="252" y1="392" x2="406" y2="238" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4AF6A" />
+      <stop offset="100%" stop-color="#FDE68A" />
+    </linearGradient>
+  </defs>
+  <path d="M112 126 C112 104 130 88 152 88 H278 L348 158 V376 C348 398 330 416 308 416 H152 C130 416 112 398 112 376 Z" fill="url(#edt-doc)" stroke="#7DD3FC" stroke-opacity="0.48" stroke-width="5" />
+  <path d="M278 88 V136 C278 148 288 158 300 158 H348 Z" fill="#7DD3FC" fill-opacity="0.32" />
+  <rect x="152" y="182" width="144" height="22" rx="11" fill="#A78BFA" />
+  <rect x="152" y="232" width="156" height="22" rx="11" fill="#7DD3FC" />
+  <rect x="152" y="282" width="108" height="22" rx="11" fill="#94A3B8" />
+  <g transform="translate(332 318) rotate(-42)">
+    <rect x="-22" y="-88" width="44" height="156" rx="14" fill="url(#edt-pen)" stroke="#0A0B12" stroke-width="5" />
+    <path d="M-22 68 L0 106 L22 68 Z" fill="#F5F5F3" stroke="#0A0B12" stroke-width="4" stroke-linejoin="round" />
+  </g>
+</svg>

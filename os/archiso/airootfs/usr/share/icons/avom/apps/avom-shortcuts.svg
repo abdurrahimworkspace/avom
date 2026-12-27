@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="key-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="key-glow" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="key-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#7DD3FC" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="key-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="key-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#key-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#key-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#key-sheen)" clip-path="url(#key-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#key-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="key-top" x1="112" y1="104" x2="400" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#262C47" />
+      <stop offset="100%" stop-color="#141829" />
+    </linearGradient>
+    <linearGradient id="key-sym" x1="176" y1="168" x2="336" y2="328" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DDD6FE" />
+      <stop offset="100%" stop-color="#7DD3FC" />
+    </linearGradient>
+  </defs>
+  <rect x="96" y="102" width="320" height="316" rx="64" fill="#0A0D18" stroke="#A78BFA" stroke-opacity="0.48" stroke-width="5" />
+  <rect x="114" y="114" width="284" height="270" rx="52" fill="url(#key-top)" stroke="#FFFFFF" stroke-opacity="0.20" stroke-width="4" />
+  <path d="M214 210 V288 M298 210 V288 M214 210 H182 C164 210 152 198 152 180 C152 162 164 150 182 150 C200 150 214 162 214 180 V210 M298 210 H330 C348 210 360 198 360 180 C360 162 348 150 330 150 C312 150 298 162 298 180 V210 M214 288 H182 C164 288 152 300 152 318 C152 336 164 348 182 348 C200 348 214 336 214 318 V288 M298 288 H330 C348 288 360 300 360 318 C360 336 348 348 330 348 C312 348 298 336 298 318 V288 M214 210 H298 M214 288 H298" stroke="url(#key-sym)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

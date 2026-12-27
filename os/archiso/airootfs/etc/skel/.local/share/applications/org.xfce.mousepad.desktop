@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Text Editor
+Comment=Fast desktop code and notes editor
+Exec=mousepad %U
+Icon=/usr/share/icons/avom/apps/avom-editor.svg
+StartupWMClass=org.xfce.mousepad
+Terminal=false
+Categories=Utility;TextEditor;GTK;

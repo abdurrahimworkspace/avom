@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="ctl-bg" x1="60" y1="24" x2="452" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2238" />
+      <stop offset="52%" stop-color="#101320" />
+      <stop offset="100%" stop-color="#07080E" />
+    </linearGradient>
+    <radialGradient id="ctl-glow" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#A78BFA" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ctl-rim" x1="40" y1="28" x2="472" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C4B5FD" stop-opacity="0.88" />
+      <stop offset="50%" stop-color="#D4AF6A" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#D4AF6A" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="ctl-sheen" x1="256" y1="24" x2="256" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.00" />
+    </linearGradient>
+    <clipPath id="ctl-clip">
+      <rect x="24" y="24" width="464" height="464" rx="116" />
+    </clipPath>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#ctl-bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="url(#ctl-glow)" />
+  <path d="M24 140 C24 68 74 24 140 24 H372 C438 24 488 68 488 140 V172 C390 120 122 120 24 172 Z" fill="url(#ctl-sheen)" clip-path="url(#ctl-clip)" />
+  <rect x="27" y="27" width="458" height="458" rx="113" stroke="url(#ctl-rim)" stroke-width="5" />
+  <defs>
+    <linearGradient id="ctl-top" x1="96" y1="150" x2="416" y2="226" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" />
+      <stop offset="100%" stop-color="#6D28D9" />
+    </linearGradient>
+    <linearGradient id="ctl-bot" x1="96" y1="286" x2="416" y2="362" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#252B42" />
+      <stop offset="100%" stop-color="#171A29" />
+    </linearGradient>
+  </defs>
+  <rect x="96" y="144" width="320" height="84" rx="42" fill="url(#ctl-top)" stroke="#DDD6FE" stroke-opacity="0.55" stroke-width="4" />
+  <circle cx="374" cy="186" r="30" fill="#F5F5F3" />
+  <circle cx="374" cy="186" r="12" fill="#D4AF6A" />
+  <rect x="96" y="284" width="320" height="84" rx="42" fill="url(#ctl-bot)" stroke="#475569" stroke-opacity="0.65" stroke-width="4" />
+  <circle cx="138" cy="326" r="30" fill="#A78BFA" />
+  <circle cx="138" cy="326" r="12" fill="#0A0B12" />
+</svg>
